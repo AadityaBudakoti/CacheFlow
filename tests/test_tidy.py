@@ -324,6 +324,22 @@ class ServiceTests(TidyTestBase):
         self.assertIsNone(refusal_reason(self.dl))
 
 
+class HashCacheTests(unittest.TestCase):
+    def test_full_size_ntfs_ids_round_trip(self) -> None:
+        # NTFS file ids and volume serials use all 64 bits; SQLite INTEGER is signed.
+        from tidy.model import Fingerprint
+
+        shutil.rmtree(BASE, ignore_errors=True)
+        BASE.mkdir(parents=True)
+        try:
+            store = TidyStore(BASE / "t.db")
+            fp = Fingerprint(size=10, mtime_ns=2**62, file_id=2**64 - 7, volume=2**63 + 5)
+            store.store_hashes([(fp, "s", "h")])
+            self.assertEqual(store.cached_hashes([fp]), {fp: ("s", "h")})
+        finally:
+            shutil.rmtree(BASE, ignore_errors=True)
+
+
 class FormatTests(unittest.TestCase):
     def test_index_v2_round_trip(self) -> None:
         raw = build_index(r"C:\Users\you\Downloads\a (1).pdf", 1234, 1_700_000_000.5)

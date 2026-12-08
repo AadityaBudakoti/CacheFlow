@@ -22,9 +22,11 @@ from tidy.model import Fingerprint
 MAX_UNDO_RUNS = 10
 
 SCHEMA = """
+-- volume and file_id are TEXT: NTFS file ids are unsigned 64-bit (ReFS: 128-bit) and
+-- don't fit SQLite's signed INTEGER.
 CREATE TABLE IF NOT EXISTS tidy_hash_cache (
-    volume INTEGER NOT NULL,
-    file_id INTEGER NOT NULL,
+    volume TEXT NOT NULL,
+    file_id TEXT NOT NULL,
     size INTEGER NOT NULL,
     mtime_ns INTEGER NOT NULL,
     sample TEXT,
@@ -159,7 +161,7 @@ class TidyStore:
                     continue  # no stable id on this filesystem: never trust a cache entry
                 row = conn.execute(
                     "SELECT size, mtime_ns, sample, sha256 FROM tidy_hash_cache WHERE volume=? AND file_id=?",
-                    (fp.volume, fp.file_id),
+                    (str(fp.volume), str(fp.file_id)),
                 ).fetchone()
                 if row and row["size"] == fp.size and row["mtime_ns"] == fp.mtime_ns:
                     out[fp] = (row["sample"], row["sha256"])
@@ -167,7 +169,7 @@ class TidyStore:
 
     def store_hashes(self, items: Iterable[tuple[Fingerprint, str | None, str | None]]) -> None:
         rows = [
-            (fp.volume, fp.file_id, fp.size, fp.mtime_ns, sample, sha)
+            (str(fp.volume), str(fp.file_id), fp.size, fp.mtime_ns, sample, sha)
             for fp, sample, sha in items
             if fp.file_id != 0
         ]
