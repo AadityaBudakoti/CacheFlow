@@ -1,5 +1,6 @@
 // Preview-only fake backend with made-up data. Never included in the production bundle.
 import type { Api } from "../api";
+import { mockTidy, mockTidyUndoable } from "./mockTidy";
 import type { AuditReport, CleanReport, History, HistoryRun, Inventory, ScanReport, SweepStatus, TargetScan } from "../types";
 
 const MB = 1024 ** 2;
@@ -59,7 +60,6 @@ function buildScan(cutoffHours: number): ScanReport {
       description: d.description,
       requires_admin: d.requires_admin,
       respect_age_filter: d.respect_age_filter,
-      default_selected: d.default_selected,
       reclaimable_bytes: Math.round(bytes),
       reclaimable_files: files,
       skipped_recent_bytes: keptBytes,
@@ -70,6 +70,11 @@ function buildScan(cutoffHours: number): ScanReport {
       size_is_partial: !!d.size_is_partial,
       running_app_hint: gone ? null : (d.running_app_hint ?? null),
       paths: d.paths ?? [],
+      tidy_warning:
+        d.id === "recycle_bin" && mockTidyUndoable() > 0
+          ? `Tidy recently moved ${mockTidyUndoable()} duplicate files to the Recycle Bin. Emptying it means undo has to re-create them from the copies you kept, which only works while those copies are unchanged.`
+          : null,
+      default_selected: d.id === "recycle_bin" && mockTidyUndoable() > 0 ? false : d.default_selected,
     };
   });
   const user = targets.filter((t) => t.status !== "requires_elevation" && t.status !== "missing");
@@ -290,4 +295,5 @@ export const mockApi: Api = {
   async shutdown() {
     await wait(200);
   },
+  ...mockTidy,
 };

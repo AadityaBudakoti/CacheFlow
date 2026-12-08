@@ -22,6 +22,9 @@ from core.readonly_audit import DEFAULT_STALE_DAYS, run_readonly_audit
 from core.scanner import scan_targets
 from core.storage import SweepStorage
 from core.win_shell import is_pid_alive, reveal_in_explorer
+from tidy.executor import DecisionError
+from tidy.folders import pick_folder_dialog
+from tidy.jobs import Busy, TidyService, tidy_bin_warning
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
@@ -42,8 +45,21 @@ class CacheFlowAppContext:
         self.token = token
         self.port = port
         self.sweep_manager = BackgroundSweepManager(storage)
+        self.tidy = TidyService(storage.db_path, storage.data_dir)
         self.httpd: ThreadingHTTPServer | None = None
         self.shutdown_event = threading.Event()
+
+
+def annotate_recycle_bin(report: dict[str, Any], tidy: TidyService) -> dict[str, Any]:
+    """Untick and explain the Recycle Bin target while Tidy runs can still be undone."""
+    pending = tidy.store.undoable_recycled_count()
+    for t in report.get("targets", []):
+        t["tidy_warning"] = None
+        if t.get("id") == "recycle_bin" and pending:
+            t["default_selected"] = False
+            t["tidy_warning"] = tidy_bin_warning(pending)
+    report["tidy_undoable_recycled"] = pending
+    return report
 
 
 def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
@@ -95,7 +111,7 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                 length = int(self.headers.get("Content-Length") or "0")
             except ValueError:
                 return None
-            if length <= 0 or length > 1_048_576:
+            if length <= 0 or length > 8_388_608:
                 return {}
             raw = self.rfile.read(length)
             try:
@@ -103,6 +119,49 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                 return parsed if isinstance(parsed, dict) else None
             except (UnicodeDecodeError, json.JSONDecodeError):
                 return None
+
+        def _tidy_post(self, path: str, body: dict[str, Any]) -> None:
+            tidy = ctx.tidy
+            try:
+                if path == "/api/tidy/scan":
+                    folder = body.get("folder")
+                    if not isinstance(folder, str) or not folder.strip():
+                        raise DecisionError("Choose a folder first.")
+                    job = tidy.start_scan(folder, bool(body.get("search_elsewhere", True)))
+                elif path == "/api/tidy/apply":
+                    plan_id = body.get("plan_id")
+                    decisions = body.get("decisions") or {}
+                    if not isinstance(plan_id, str) or not isinstance(decisions, dict):
+                        raise DecisionError("Missing plan.")
+                    job = tidy.start_apply(plan_id, decisions)
+                elif path == "/api/tidy/undo":
+                    job = tidy.start_undo(int(body.get("run_id", 0)))
+                elif path == "/api/tidy/recover":
+                    action = body.get("action")
+                    if action not in ("finish", "rollback"):
+                        raise DecisionError("Choose finish or rollback.")
+                    job = tidy.start_recover(int(body.get("run_id", 0)), action)
+                elif path == "/api/tidy/cancel":
+                    tidy.cancel()
+                    job = tidy.status()
+                elif path == "/api/tidy/discard":
+                    tidy.discard_plan()
+                    job = tidy.status()
+                elif path == "/api/tidy/pick-folder":
+                    initial = body.get("initial")
+                    picked = pick_folder_dialog(initial if isinstance(initial, str) else None)
+                    self._send_json(HTTPStatus.OK, {"path": picked})
+                    return
+                else:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
+                    return
+            except Busy as exc:
+                self._send_json(HTTPStatus.CONFLICT, {"error": str(exc), "job": tidy.status()})
+                return
+            except (DecisionError, TypeError, ValueError) as exc:
+                self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                return
+            self._send_json(HTTPStatus.OK, {"job": job})
 
         def do_GET(self) -> None:  # noqa: N802
             if not self._is_valid_host_and_origin():
@@ -140,7 +199,7 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                 except ValueError:
                     cutoff_hours = DEFAULT_AGE_HOURS
                 report = scan_targets(cutoff_hours=cutoff_hours)
-                self._send_json(HTTPStatus.OK, report.to_dict())
+                self._send_json(HTTPStatus.OK, annotate_recycle_bin(report.to_dict(), ctx.tidy))
                 return
 
             if path == "/api/readonly":
@@ -168,6 +227,27 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
 
             if path == "/api/history":
                 self._send_json(HTTPStatus.OK, ctx.storage.get_cleanup_history())
+                return
+
+            if path == "/api/tidy/state":
+                self._send_json(HTTPStatus.OK, ctx.tidy.state())
+                return
+            if path == "/api/tidy/status":
+                payload = {"job": ctx.tidy.status()}
+                if payload["job"].get("status") != "running":
+                    payload["state"] = ctx.tidy.state()
+                self._send_json(HTTPStatus.OK, payload)
+                return
+            if path == "/api/tidy/run":
+                try:
+                    run_id = int(qs.get("id", ["0"])[0])
+                except ValueError:
+                    run_id = 0
+                detail = ctx.tidy.run_detail(run_id)
+                if detail is None:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "No such Tidy run."})
+                    return
+                self._send_json(HTTPStatus.OK, detail)
                 return
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
@@ -198,6 +278,14 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                     cutoff_hours = max(0, int(body.get("cutoff_hours", DEFAULT_AGE_HOURS)))
                 except (TypeError, ValueError):
                     cutoff_hours = DEFAULT_AGE_HOURS
+
+                pending = ctx.tidy.store.undoable_recycled_count()
+                if "recycle_bin" in target_ids and pending and body.get("acknowledge_tidy_undo") is not True:
+                    self._send_json(
+                        HTTPStatus.CONFLICT,
+                        {"error": tidy_bin_warning(pending), "tidy_undoable_recycled": pending},
+                    )
+                    return
 
                 report = execute_cleanup(
                     target_ids=target_ids,
@@ -239,6 +327,10 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
             if path == "/api/sweep/cancel":
                 ctx.sweep_manager.cancel()
                 self._send_json(HTTPStatus.OK, {"ok": True})
+                return
+
+            if path.startswith("/api/tidy/"):
+                self._tidy_post(path, body)
                 return
 
             if path == "/api/shutdown":
@@ -333,6 +425,8 @@ def serve_web_ui(
         pass
     finally:
         ctx.sweep_manager.cancel()
+        ctx.tidy.cancel()
+        ctx.tidy.wait(10)
         httpd.server_close()
         try:
             if lock_file.exists():

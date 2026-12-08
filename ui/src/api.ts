@@ -1,4 +1,5 @@
 import type { AuditReport, CleanReport, History, Inventory, ScanReport, SweepStatus } from "./types";
+import type { Decisions, TidyJob, TidyRunDetail, TidyState } from "./tidy/types";
 
 const TOKEN =
   document.querySelector<HTMLMetaElement>('meta[name="sweep-token"]')?.content ?? "";
@@ -15,11 +16,24 @@ export interface Api {
   inventory(): Promise<Inventory>;
   sweepStatus(): Promise<{ sweep_status: SweepStatus; inventory?: Inventory }>;
   history(): Promise<History>;
-  clean(targetIds: string[], cutoffHours: number): Promise<{ report: CleanReport; history: History }>;
+  /** acknowledgeTidyUndo: the user saw that emptying the Recycle Bin affects Tidy's undo. */
+  clean(targetIds: string[], cutoffHours: number, acknowledgeTidyUndo?: boolean): Promise<{ report: CleanReport; history: History }>;
   reveal(path: string): Promise<void>;
   startSweep(): Promise<{ started: boolean; message: string; sweep_status: SweepStatus }>;
   cancelSweep(): Promise<void>;
   shutdown(): Promise<void>;
+
+  tidyState(): Promise<TidyState>;
+  tidyStatus(): Promise<{ job: TidyJob; state?: TidyState }>;
+  tidyRun(id: number): Promise<TidyRunDetail>;
+  tidyScan(folder: string, searchElsewhere: boolean): Promise<{ job: TidyJob }>;
+  tidyApply(planId: string, decisions: Decisions): Promise<{ job: TidyJob }>;
+  tidyUndo(runId: number): Promise<{ job: TidyJob }>;
+  tidyRecover(runId: number, action: "finish" | "rollback"): Promise<{ job: TidyJob }>;
+  tidyCancel(): Promise<void>;
+  tidyDiscard(): Promise<void>;
+  /** Opens the Windows folder picker on the PC. null = cancelled. */
+  tidyPickFolder(initial?: string): Promise<{ path: string | null }>;
 }
 
 async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
@@ -54,7 +68,8 @@ export const httpApi: Api = {
   inventory: () => request("/api/inventory"),
   sweepStatus: () => request("/api/sweep/status"),
   history: () => request("/api/history"),
-  clean: (target_ids, cutoff_hours) => post("/api/clean", { target_ids, cutoff_hours }),
+  clean: (target_ids, cutoff_hours, acknowledge_tidy_undo = false) =>
+    post("/api/clean", { target_ids, cutoff_hours, acknowledge_tidy_undo }),
   reveal: async (path) => {
     await post("/api/reveal", { path });
   },
@@ -76,4 +91,19 @@ export const httpApi: Api = {
   shutdown: async () => {
     await post("/api/shutdown");
   },
+
+  tidyState: () => request("/api/tidy/state"),
+  tidyStatus: () => request("/api/tidy/status"),
+  tidyRun: (id) => request(`/api/tidy/run?id=${encodeURIComponent(id)}`),
+  tidyScan: (folder, search_elsewhere) => post("/api/tidy/scan", { folder, search_elsewhere }),
+  tidyApply: (plan_id, decisions) => post("/api/tidy/apply", { plan_id, decisions }),
+  tidyUndo: (run_id) => post("/api/tidy/undo", { run_id }),
+  tidyRecover: (run_id, action) => post("/api/tidy/recover", { run_id, action }),
+  tidyCancel: async () => {
+    await post("/api/tidy/cancel");
+  },
+  tidyDiscard: async () => {
+    await post("/api/tidy/discard");
+  },
+  tidyPickFolder: (initial) => post("/api/tidy/pick-folder", { initial: initial ?? null }),
 };

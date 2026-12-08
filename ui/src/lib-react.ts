@@ -7,6 +7,7 @@ import "@lib/core/styles.css";
 export { cx } from "../vendor/lib/react/utils";
 export { Button } from "../vendor/lib/react/button/Button";
 export { Checkbox } from "../vendor/lib/react/checkbox/Checkbox";
+export { Switch } from "../vendor/lib/react/switch/Switch";
 export { Dialog } from "../vendor/lib/react/dialog/Dialog";
 export { NumberField } from "../vendor/lib/react/primitives/NumberField";
 export { SegmentedControl } from "../vendor/lib/react/primitives/SegmentedControl";

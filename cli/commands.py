@@ -74,6 +74,14 @@ def _build_parser() -> argparse.ArgumentParser:
     p_inv.add_argument("--sweep", action="store_true", help="Run a fresh user-data sweep now.")
 
     sub.add_parser("history", help="Show freed space audit log and lifetime total.")
+
+    p_tidy = sub.add_parser("tidy", help="Find duplicates and sort a folder (Recycle Bin only, undoable).")
+    p_tidy.add_argument("--folder", default="", help="Folder to tidy (default: Downloads).")
+    p_tidy.add_argument("--here-only", action="store_true", help="Only look for duplicates inside the folder.")
+    p_tidy.add_argument("--apply", action="store_true", help="Apply the plan after showing it.")
+    p_tidy.add_argument("--yes", action="store_true", help="Don't ask before applying.")
+    p_tidy.add_argument("--runs", action="store_true", help="List recent Tidy runs.")
+    p_tidy.add_argument("--undo", type=int, default=0, metavar="RUN_ID", help="Undo a Tidy run.")
     return parser
 
 
@@ -130,6 +138,23 @@ def run_cli(argv: Sequence[str], script_path: Path) -> int:
                 if t.tier in tiers and (not t.requires_admin or ns.elevated)
             ]
 
+        if "recycle_bin" in selected_ids:
+            from tidy.journal import TidyStore
+            from web.server import tidy_bin_warning
+
+            pending = TidyStore(storage.db_path).undoable_recycled_count()
+            if pending:
+                print(f"\nNote: {tidy_bin_warning(pending)}")
+                explicit = "recycle_bin" in _parse_str_csv(ns.targets)
+                if not explicit:
+                    if ns.yes:
+                        selected_ids = [t for t in selected_ids if t != "recycle_bin"]
+                        print("Leaving the Recycle Bin alone. Pass --targets recycle_bin to empty it anyway.")
+                    else:
+                        reply = input("Empty the Recycle Bin anyway? [y/N]: ")
+                        if reply.strip().lower() not in ("y", "yes"):
+                            selected_ids = [t for t in selected_ids if t != "recycle_bin"]
+
         if not selected_ids:
             print("No matching targets selected (pass --elevated to include Admin targets).")
             return 1
@@ -178,6 +203,11 @@ def run_cli(argv: Sequence[str], script_path: Path) -> int:
     if ns.command == "history":
         print_history(storage.get_cleanup_history())
         return 0
+
+    if ns.command == "tidy":
+        from cli.tidy_cli import run_tidy_cli
+
+        return run_tidy_cli(ns, storage)
 
     print(render_commands_sheet())
     return 0

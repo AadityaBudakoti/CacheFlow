@@ -5,6 +5,7 @@ import "@lib/core/styles.css";
 import "./app.css";
 import { httpApi, type Api } from "./api";
 import { StoreProvider } from "./store";
+import { TidyProvider } from "./tidy/store";
 import { App } from "./App";
 
 async function pickApi(): Promise<Api> {
@@ -23,7 +24,9 @@ void pickApi().then((api) => {
         <TooltipProvider>
           <ToastProvider>
             <StoreProvider api={api}>
-              <App />
+              <TidyProvider api={api}>
+                <App />
+              </TidyProvider>
             </StoreProvider>
           </ToastProvider>
         </TooltipProvider>

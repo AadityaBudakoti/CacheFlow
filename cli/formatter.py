@@ -23,6 +23,7 @@ def render_commands_sheet() -> str:
   sweep audit              Read-only report for Downloads & project build folders
   sweep inventory          Show user-saved file baseline (Images/Audio/Video/.env)
   sweep history            Show per-run freed space log and lifetime total
+  sweep tidy               Find duplicates + sort Downloads (Recycle Bin only, undoable)
   sweep /commands          Show this command list (also: commands, /?)
 
 Common Flags
@@ -35,6 +36,9 @@ Common Flags
   --sweep                  Run (or re-run) the user-data machine inventory sweep
   --stale-days <days>      Downloads stale installer age threshold (default: 30)
   --roots <dir1,dir2>      Workspace roots for `audit` build-folder scan
+  --folder <path>          Folder for `tidy` (default: Downloads)
+  --here-only              `tidy`: only look for duplicates inside that folder
+  --apply / --undo <id>    `tidy`: apply the plan, or undo a run (`--runs` lists them)
 
 Examples
 --------
@@ -43,6 +47,8 @@ Examples
   sweep clean --tiers 1,2 --elevated --yes
   sweep inventory --sweep
   sweep audit --stale-days 60
+  sweep tidy --folder "%USERPROFILE%\\Desktop"
+  sweep tidy --apply
 """
 
 

@@ -4,6 +4,7 @@ import { useStore, type TabId } from "./store";
 import { formatBytes } from "./format";
 import { OverviewTab } from "./tabs/Overview";
 import { CleanTab } from "./tabs/Clean";
+import { TidyTab } from "./tabs/Tidy";
 import { ExplorerTab } from "./tabs/Explorer";
 import { InventoryTab } from "./tabs/Inventory";
 import { HistoryTab } from "./tabs/History";
@@ -39,6 +40,7 @@ function useTheme(): [Theme, (t: Theme) => void] {
 const TABS: { id: TabId; label: string }[] = [
   { id: "overview", label: "Overview" },
   { id: "clean", label: "Clean" },
+  { id: "tidy", label: "Tidy" },
   { id: "explorer", label: "Explorer" },
   { id: "inventory", label: "Inventory" },
   { id: "history", label: "History" },
@@ -144,6 +146,7 @@ export function App() {
         <main className="cf-main">
           <TabPanel value="overview"><OverviewTab /></TabPanel>
           <TabPanel value="clean"><CleanTab /></TabPanel>
+          <TabPanel value="tidy"><TidyTab /></TabPanel>
           <TabPanel value="explorer"><ExplorerTab /></TabPanel>
           <TabPanel value="inventory"><InventoryTab /></TabPanel>
           <TabPanel value="history"><HistoryTab /></TabPanel>

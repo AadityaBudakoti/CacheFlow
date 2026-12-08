@@ -230,6 +230,11 @@ function TargetRow({ t, isAdmin }: { t: TargetScan; isAdmin: boolean }) {
         description={
           <>
             {t.description}
+            {t.tidy_warning && (
+              <span className="cf-target__tidy" role="note">
+                <IconWarning size={14} /> {t.tidy_warning}
+              </span>
+            )}
             {(t.requires_admin || t.respect_age_filter || t.running_app_hint || t.skipped_recent_files > 0) && (
               <span className="cf-target__badges">
                 {t.requires_admin && (
@@ -330,6 +335,9 @@ function ConfirmClean({
         {hasBin && (
           <li>
             <IconWarning size={16} /> Emptying the Recycle Bin can't be undone.
+            {targets.find((t) => t.id === "recycle_bin")?.tidy_warning && (
+              <> {targets.find((t) => t.id === "recycle_bin")!.tidy_warning}</>
+            )}
           </li>
         )}
         {needsUac && (

@@ -17,6 +17,7 @@ Welcome to **CacheFlow** (`sweep`), a completely offline Windows storage cleaner
 9. [Freed Space Audit Log & Local Storage Files](#9-freed-space-audit-log--local-storage-files)
 10. [Local Web Server Security Model](#10-local-web-server-security-model)
 11. [Troubleshooting & FAQ](#11-troubleshooting--faq)
+12. [Tidy: Duplicates & Folder Sorting](#12-tidy-duplicates--folder-sorting)
 
 ---
 
@@ -75,17 +76,24 @@ Running `sweep` (with no arguments) or `sweep ui`:
    - Apps or tools that aren't installed collapse into one "Not on this PC" line per group.
    - **Clean selected** opens a confirmation listing every target and size, the age rule, whether the Recycle Bin is included, and whether Windows will ask for admin. The result card shows space freed, files kept as recent, files **in use** (with "close the app" hints) and files where **access was denied**, plus any messages.
 
-3. **Explorer** (read-only)
+3. **Tidy** (duplicates and sorting; nothing is ever deleted, every run can be undone)
+   - Pick **Downloads**, **Desktop**, **Documents**, or **Choose folder…** (opens the normal Windows folder picker). **Also find copies in my other folders** is on by default.
+   - **Scan folder** shows each step as it happens (listing, searching other folders, comparing sizes, checking contents, building the plan) and can be cancelled. Nothing changes while scanning.
+   - The plan shows how much space comes back, each set of identical files with the copy being kept (and why), and the category folders loose files will go into. Swap which copy to keep, untick copies or files to leave them alone, or tick a copy outside the folder to recycle it too.
+   - **Apply…** confirms, then shows live progress. **Undo** is on the result card and on each of the last 10 runs under **Recent runs**; expand a run to see what happened to every file.
+   - If CacheFlow was closed mid-run, a banner offers **Finish** or **Put back**. See [section 12](#12-tidy-duplicates--folder-sorting).
+
+4. **Explorer** (read-only)
    - Loads when first opened. Nothing here can be deleted from CacheFlow.
    - **Project build folders** with totals per kind and a size bar; **Downloads** switches between **Old installers** (set **Older than** in days) and **Largest**.
    - **Show** opens the item in Windows File Explorer (`explorer.exe /select,...`).
 
-4. **Inventory**
+5. **Inventory**
    - Before the first sweep, a panel explains what is counted and skipped, with **Start sweep**.
    - While sweeping: live counts, the drive being scanned, and **Cancel**.
    - Afterwards: Images, Video, Audio, Documents, Archives & installers and `.env` files, each with count, size and change since the baseline; plus **Large files (100 MB and up)** and **.env files** lists with a path filter and **Show** buttons.
 
-5. **History**
+6. **History**
    - Total freed, number of cleanups, biggest single cleanup, a chart of the last runs, and the cleanup log. Click a run to see each target's result. The path to `history.jsonl` is shown.
 
 ---
@@ -150,6 +158,17 @@ Prints your lifetime space reclaimed and recent cleanup runs:
 ```powershell
 sweep history
 ```
+
+### `sweep tidy`
+Shows a Tidy plan for Downloads (or `--folder`), then applies it with `--apply`. Nothing changes without `--apply`.
+```powershell
+sweep tidy                                   # plan for Downloads, duplicates searched everywhere
+sweep tidy --folder "%USERPROFILE%\Desktop" --here-only
+sweep tidy --apply                           # asks before changing anything (add --yes to skip)
+sweep tidy --runs                            # recent runs and their undo commands
+sweep tidy --undo 7
+```
+While the dashboard is open, use its Tidy tab instead (the CLI refuses so two processes never work on the same journal).
 
 ---
 
@@ -300,3 +319,25 @@ python sweep.py scan
 ```powershell
 python -m unittest discover -s tests -v
 ```
+
+---
+
+## 12. Tidy: Duplicates & Folder Sorting
+
+Tidy has the opposite safety contract to the cleaner: **it never permanently deletes anything.**
+
+**What it finds.** Exact duplicates only: files are grouped by size, then by a hash of their first and last 4 KB, then by a full SHA-256. Results are cached by file ID, size and modified time in `sweep.db`, so the next scan only re-reads files that changed. With *other folders* on, Tidy walks your fixed drives with the same exclusions as the inventory sweep (Windows, Program Files, ProgramData, AppData, dev folders, OneDrive online-only files), keeping only files whose size matches one in the chosen folder.
+
+**Which copy is kept.** A copy outside the scanned folder (you've already put it away) → a copy in a subfolder rather than loose → the original name rather than `(1)`, ` - Copy` or `Copy of` → the least nested → the oldest. The reason is shown for every set, and you can pick another copy.
+
+**What gets recycled.** Only the other copies *inside the scanned folder*, unless you tick one elsewhere. Files are sent to the Recycle Bin with `SHFileOperationW` (`FOF_ALLOWUNDO`); Tidy first skips files the bin can't take (removable/network drives, a bin set to delete immediately, files bigger than the bin, paths over 259 characters), and Windows is told to ask rather than silently delete if anything else goes wrong.
+
+**What gets sorted.** Only files sitting directly in the chosen folder, by extension, into `Documents`, `Images`, `Installers`, `Archives`, `Media` and `Code & Data` inside it. Existing subfolders are never touched. Name clashes become `name (1).ext`; nothing is overwritten.
+
+**Never touched.** Hidden and system files, empty files, downloads still in progress (`.crdownload`, `.part`, `.partial`, `.download`, `.tmp`), shortcuts/symlinks/junctions, online-only cloud files, and hard links of the same file. Tidy refuses drive roots, your whole user folder, and Windows/app folders.
+
+**Before every change** Tidy re-checks the file's size, modified time and file ID against the scan, and that the kept copy is still there and unchanged. Anything that changed is left alone and listed.
+
+**Undo.** Every run is written to `sweep.db` before anything changes, and each step is committed as it finishes. Undo moves sorted files back and restores recycled copies by reading the Recycle Bin's own index (`$I` files). If the bin was emptied, the copy is re-created from the kept file — only after re-hashing it and confirming it still matches. A file that comes back to a spot now taken gets `(restored)` added. If CacheFlow stops mid-run, the next launch offers **Finish** or **Put back**.
+
+**Clean tab interaction.** While Tidy runs can still be undone, the Clean tab's **Windows Recycle Bin** target is unticked by default and explains what emptying it would mean; the API refuses to empty it without that acknowledgement.

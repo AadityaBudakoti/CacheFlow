@@ -73,3 +73,36 @@ export const IconAuto = ({ size, ...p }: P) => (
 export const IconChevron = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}><path d="m7.5 5 5 5-5 5" /></svg>
 );
+export const IconTrash = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M4 5.5h12" /><path d="M8 5.5V4h4v1.5" /><path d="M5.5 5.5l.8 10.2c.1.8.7 1.3 1.5 1.3h4.4c.8 0 1.4-.5 1.5-1.3l.8-10.2" /><path d="M8.5 8.5v5.5M11.5 8.5v5.5" /></svg>
+);
+export const IconUndo = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M7 5 3.5 8.5 7 12" /><path d="M3.5 8.5H12a4.5 4.5 0 0 1 0 9H9" /></svg>
+);
+export const IconCopies = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><rect x="6.5" y="6.5" width="9.5" height="10.5" rx="2" /><path d="M13.5 6.5V5a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h.5" /></svg>
+);
+export const IconSort = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M3 6.5h5.5l1.5 2H17v7.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 3 16z" /><path d="M10 3v6.5M7.8 7.3 10 9.5l2.2-2.2" /></svg>
+);
+export const IconDoc = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M5.5 2.8h6l3.5 3.5v10a1.5 1.5 0 0 1-1.5 1.5h-8A1.5 1.5 0 0 1 4 16.3V4.3a1.5 1.5 0 0 1 1.5-1.5z" /><path d="M11.5 2.8v3.5H15M7 10.5h6M7 13.5h4" /></svg>
+);
+export const IconImage = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><rect x="3" y="4" width="14" height="12" rx="2" /><circle cx="7.5" cy="8.3" r="1.4" /><path d="m3.5 14 4-3.8 3 2.8 2.3-2 3.7 3.3" /></svg>
+);
+export const IconInstaller = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><rect x="3" y="11.5" width="14" height="5" rx="1.5" /><path d="M10 3v7.5M7 7.8l3 2.9 3-2.9" /><path d="M13.5 14h.01" /></svg>
+);
+export const IconArchive = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><rect x="3" y="3.5" width="14" height="4" rx="1.2" /><path d="M4.5 7.5V15a1.5 1.5 0 0 0 1.5 1.5h8a1.5 1.5 0 0 0 1.5-1.5V7.5" /><path d="M8.5 10.5h3" /></svg>
+);
+export const IconMedia = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><rect x="3" y="4" width="14" height="12" rx="2" /><path d="m8.5 7.5 4 2.5-4 2.5z" /></svg>
+);
+export const IconCode = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M7 6 3 10l4 4M13 6l4 4-4 4M11 4.5 9 15.5" /></svg>
+);
+export const IconArrowRight = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5" /></svg>
+);

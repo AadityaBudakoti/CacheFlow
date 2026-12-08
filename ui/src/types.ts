@@ -20,6 +20,8 @@ export interface TargetScan {
   size_is_partial?: boolean;
   running_app_hint: string | null;
   paths: string[];
+  /** Set on the Recycle Bin target while Tidy runs that recycled files can still be undone. */
+  tidy_warning?: string | null;
 }
 
 export interface ScanReport {
@@ -33,6 +35,7 @@ export interface ScanReport {
   total_elevation_bytes?: number;
   total_elevation_files?: number;
   targets: TargetScan[];
+  tidy_undoable_recycled?: number;
 }
 
 export interface TargetCleanResult {

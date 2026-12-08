@@ -21,7 +21,7 @@ export interface Slot<T> {
 }
 const empty = <T,>(): Slot<T> => ({ data: null, loading: false, error: null });
 
-export type TabId = "overview" | "clean" | "explorer" | "inventory" | "history";
+export type TabId = "overview" | "clean" | "tidy" | "explorer" | "inventory" | "history";
 
 interface Store {
   tab: TabId;
@@ -138,7 +138,8 @@ export function StoreProvider({ api, children }: { api: Api; children: ReactNode
       if (!ids.length) return null;
       setCleaning(true);
       try {
-        const { report, history: h } = await api.clean(ids, cutoffHours);
+        // The confirm dialog shows Tidy's warning whenever the Recycle Bin is included.
+        const { report, history: h } = await api.clean(ids, cutoffHours, ids.includes("recycle_bin"));
         setLastClean(report);
         setHistory({ data: h, loading: false, error: null });
         const skipped = report.total_skipped_locked + (report.total_skipped_denied ?? 0);
