@@ -1,0 +1,19 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "disk-sweep"
+version = "0.1.0"
+description = "100% offline Windows storage cleaner, read-only explorer, and user-data baseline utility"
+requires-python = ">=3.11"
+
+[project.scripts]
+sweep = "sweep:main"
+
+[tool.setuptools]
+py-modules = ["sweep"]
+packages = ["core", "cli", "web"]
+
+[tool.setuptools.package-data]
+web = ["static/*"]

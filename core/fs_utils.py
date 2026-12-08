@@ -1,0 +1,117 @@
+"""Shared Windows-safe filesystem utilities and attribute helpers."""
+
+from __future__ import annotations
+
+import os
+import stat
+from pathlib import Path
+
+FILE_ATTRIBUTE_READONLY = getattr(stat, "FILE_ATTRIBUTE_READONLY", 0x00000001)
+FILE_ATTRIBUTE_SYSTEM = getattr(stat, "FILE_ATTRIBUTE_SYSTEM", 0x00000004)
+FILE_ATTRIBUTE_REPARSE_POINT = getattr(stat, "FILE_ATTRIBUTE_REPARSE_POINT", 0x00000400)
+FILE_ATTRIBUTE_OFFLINE = getattr(stat, "FILE_ATTRIBUTE_OFFLINE", 0x00001000)
+FILE_ATTRIBUTE_RECALL_ON_OPEN = getattr(stat, "FILE_ATTRIBUTE_RECALL_ON_OPEN", 0x00040000)
+FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS = getattr(
+    stat, "FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS", 0x00400000
+)
+
+CLOUD_PLACEHOLDER_MASK = (
+    FILE_ATTRIBUTE_OFFLINE
+    | FILE_ATTRIBUTE_RECALL_ON_OPEN
+    | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS
+)
+
+LONG_PATH_THRESHOLD = 240
+
+
+def to_long_path(path: str | Path) -> str:
+    """Return an extended-length Windows path when approaching MAX_PATH.
+
+    Normalizes relative segments first because the Win32 `\\\\?\\` namespace
+    disables `.`/`..` and forward-slash normalization.
+    """
+    raw = str(path)
+    if os.name != "nt":
+        return raw
+    if raw.startswith("\\\\?\\"):
+        return raw
+    norm = os.path.abspath(raw)
+    if len(norm) < LONG_PATH_THRESHOLD:
+        return norm
+    if norm.startswith("\\\\"):
+        return "\\\\?\\UNC\\" + norm[2:]
+    return "\\\\?\\" + norm
+
+
+def to_display_path(path: str | Path) -> str:
+    """Strip any `\\\\?\\` or `\\\\?\\UNC\\` prefix for UI, logs, and Shell APIs."""
+    raw = str(path)
+    if raw.startswith("\\\\?\\UNC\\"):
+        return "\\\\" + raw[8:]
+    if raw.startswith("\\\\?\\"):
+        return raw[4:]
+    return raw
+
+
+def format_bytes(num_bytes: int) -> str:
+    """Format a byte count into a human-readable string."""
+    size = float(max(0, int(num_bytes)))
+    units = ("B", "KB", "MB", "GB", "TB")
+    for unit in units:
+        if size < 1024.0 or unit == units[-1]:
+            if unit == "B":
+                return f"{int(size)} B"
+            return f"{size:.2f} {unit}"
+        size /= 1024.0
+    return f"{int(num_bytes)} B"
+
+
+def get_file_attributes(stat_result: os.stat_result) -> int:
+    """Return Windows file attributes bitmask, or 0 when unavailable."""
+    return int(getattr(stat_result, "st_file_attributes", 0) or 0)
+
+
+def is_cloud_placeholder(stat_result: os.stat_result) -> bool:
+    """Return True if a file is an unhydrated cloud placeholder (e.g., OneDrive)."""
+    return bool(get_file_attributes(stat_result) & CLOUD_PLACEHOLDER_MASK)
+
+
+def is_system_marked(stat_result: os.stat_result) -> bool:
+    """Return True if FILE_ATTRIBUTE_SYSTEM is set."""
+    return bool(get_file_attributes(stat_result) & FILE_ATTRIBUTE_SYSTEM)
+
+
+def is_readonly_marked(stat_result: os.stat_result) -> bool:
+    """Return True if FILE_ATTRIBUTE_READONLY is set."""
+    return bool(get_file_attributes(stat_result) & FILE_ATTRIBUTE_READONLY)
+
+
+def is_reparse_or_symlink(entry: os.DirEntry[str], stat_result: os.stat_result | None = None) -> bool:
+    """Return True for symlinks or NTFS directory junctions/reparse points."""
+    try:
+        if entry.is_symlink():
+            return True
+    except OSError:
+        return True
+    if stat_result is None:
+        try:
+            stat_result = entry.stat(follow_symlinks=False)
+        except OSError:
+            return True
+    return bool(get_file_attributes(stat_result) & FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+def effective_timestamp(stat_result: os.stat_result) -> float:
+    """Return max(mtime, ctime) so freshly extracted files with old mtime stay safe."""
+    return max(float(stat_result.st_mtime), float(stat_result.st_ctime))
+
+
+def resolve_data_dir() -> Path:
+    """Return the local directory for DiskSweep database, lock, and audit logs."""
+    override = os.environ.get("SWEEP_DATA_DIR", "").strip()
+    if override:
+        return Path(override)
+    local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
+    if local_app_data:
+        return Path(local_app_data) / "DiskSweep"
+    return Path.home() / ".local" / "share" / "DiskSweep"

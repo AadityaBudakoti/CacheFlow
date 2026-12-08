@@ -1,0 +1,72 @@
+# CacheFlow (`DiskSweep` / `sweep`)
+
+A **100% offline Windows storage cleaner, read-only `Downloads`/build-artifact explorer, and user-data inventory tracker** built purely on the Python standard library (zero external dependencies, zero cloud calls).
+
+> For the complete walkthrough—including Web UI screenshots/workflows, every CLI flag, all 19 cleanable targets, safety guardrails, UAC elevation flow, and troubleshooting—read the **[Comprehensive User Guide](GUIDE.md)**.
+
+---
+
+## Key Features
+
+- **Zero-Friction Local Web UI + Short CLI:** Double-click `sweep.bat` or run `sweep` with no arguments to launch and auto-open the browser dashboard at `127.0.0.1`. Use `sweep /commands` anytime in a terminal for the quick command sheet.
+- **Direct Permanent Deletion for Caches & `%TEMP%`:** Never stages temporary files back into the Recycle Bin; queries and empties the Recycle Bin natively via Win32 `SHQueryRecycleBinW` / `SHEmptyRecycleBinW`.
+- **Configurable Temp Recency Guard:** Presets (`24h` default, `48h`, `7 days`, `30 days`, `0h`) plus custom hours, evaluated against `max(st_mtime, st_ctime)` so recently extracted files with old embedded timestamps are protected.
+- **Strict Lock-Skipping & Read-Only Retry:** Automatically clears `FILE_ATTRIBUTE_READONLY` (`WinError 5`) once, skips `FILE_ATTRIBUTE_SYSTEM` markers in `%TEMP%`, and safely skips open/locked files (`WinError 32`) with helpful hints (e.g., *"Close Chrome and re-run to reclaim..."*) without killing processes or Windows services.
+- **Optional Least-Privilege UAC Mode:** The dashboard runs as a standard user; Admin-only Tier 2 Windows caches run in a short-lived elevated worker validated strictly against compiled-in Target IDs.
+- **Strictly Read-Only Explorer (`audit`):** Inspects `Downloads` (old installers/archives and largest files) and validated developer build folders (`target/` with sibling `Cargo.toml`, `node_modules/` with `package.json`, `.venv` with `pyvenv.cfg`, `__pycache__`, `.NET` `bin`/`obj`) with one-click Reveal in File Explorer.
+- **Prompted First-Run Machine Sweep (`inventory`):** Opt-in baseline scan of user-saved data (`Images`, `Audio`, `Video`, `Documents`, `Archives`, `.env` locations) across fixed drives while excluding `Windows`, `Program Files`, `AppData`, dev internals, and OneDrive cloud placeholders.
+
+---
+
+## Quick Start
+
+### 1. Prerequisites
+- **Windows 10 / 11**
+- **Python 3.11+** (`python` or `py -3` on PATH)
+
+### 2. Clone & Run Immediately (No `pip install` Required)
+
+```powershell
+git clone https://github.com/AadityaBudakoti/CacheFlow.git
+cd CacheFlow
+.\sweep.bat
+```
+
+Running `.\sweep.bat` (or double-clicking `sweep.bat` in File Explorer) starts the local server on a free `127.0.0.1` port and automatically opens your browser.
+
+### 3. Optional: Install `sweep` Globally
+
+```powershell
+pip install -e .
+```
+
+Once installed, you can run `sweep`, `sweep scan`, `sweep clean`, or `sweep /commands` from any directory.
+
+---
+
+## Short Commands Cheat-Sheet
+
+| Command | Purpose |
+| --- | --- |
+| `sweep` | Launch & auto-open the Local Web UI dashboard |
+| `sweep ui [--no-browser] [--port N]` | Start the Web UI with optional port / headless control |
+| `sweep scan [--age 24]` | Non-destructive dry-run scan of all safe targets |
+| `sweep clean [--age 24] [--tiers 1,3] [--elevated] [--yes]` | Preview and permanently delete selected temp/cache targets |
+| `sweep audit [--stale-days 30] [--roots dir1,dir2]` | Read-only report for `Downloads` & project build folders |
+| `sweep inventory [--sweep]` | View or run the user-saved data baseline sweep |
+| `sweep history` | Show per-run freed space log and lifetime total |
+| `sweep /commands` | Print all commands, flags, and examples (`commands`, `/?`) |
+
+---
+
+## Running Tests
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+---
+
+## Documentation
+
+- **[Comprehensive User Guide (`GUIDE.md`)](GUIDE.md)** — Full step-by-step usage, Web UI tabs, safety architecture, target catalog, security model, and FAQ.
