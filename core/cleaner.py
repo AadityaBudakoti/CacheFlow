@@ -49,6 +49,8 @@ class TargetCleanResult:
     skipped_locked_files: int = 0
     skipped_locked_bytes: int = 0
     skipped_system_files: int = 0
+    skipped_denied_files: int = 0
+    skipped_denied_bytes: int = 0
     errors: list[str] = field(default_factory=list)
     lock_hint: str | None = None
 
@@ -67,6 +69,7 @@ class CleanReport:
     total_skipped_locked: int
     total_skipped_locked_bytes: int
     results: list[TargetCleanResult]
+    total_skipped_denied: int = 0
     errors: list[str] = field(default_factory=list)
 
     def to_dict(self) -> dict:
@@ -81,37 +84,60 @@ class CleanReport:
             "total_skipped_recent": self.total_skipped_recent,
             "total_skipped_locked": self.total_skipped_locked,
             "total_skipped_locked_bytes": self.total_skipped_locked_bytes,
+            "total_skipped_denied": self.total_skipped_denied,
             "results": [asdict(r) for r in self.results],
             "errors": list(self.errors),
         }
 
 
+DELETE_OK = "deleted"
+DELETE_LOCKED = "locked"
+DELETE_DENIED = "denied"
+DELETE_ERROR = "error"
+DELETE_GONE = "gone"
+
+# Cap per-target sample messages so thousands of denied files don't flood the report.
+MAX_ERROR_SAMPLES = 5
+
+# WinError 32/33: the file is open in another process (sharing or lock violation).
+_LOCK_WINERRORS = frozenset({32, 33})
+
+
 def _unlink_with_readonly_retry(
     long_path: str,
     stat_res: os.stat_result,
-) -> tuple[bool, bool, str | None]:
+) -> tuple[str, str | None]:
     """Delete a file directly, clearing READONLY attribute once if needed.
 
-    Returns (deleted, was_locked, error_message).
+    Returns (outcome, error_message) where outcome is one of DELETE_OK,
+    DELETE_LOCKED (in use by another process), DELETE_GONE (already removed),
+    DELETE_DENIED (access denied,
+    e.g. a running executable or an ACL the user lacks), or DELETE_ERROR
+    (anything else; error_message is set).
     """
     try:
         os.unlink(long_path)
-        return (True, False, None)
-    except PermissionError as exc:
-        if is_readonly_marked(stat_res):
-            try:
-                os.chmod(long_path, stat.S_IWRITE)
-                os.unlink(long_path)
-                return (True, False, None)
-            except OSError:
-                return (False, True, None)
-        if getattr(exc, "winerror", None) in (5, 32, 33) or isinstance(exc, PermissionError):
-            return (False, True, None)
-        return (False, False, f"{to_display_path(long_path)}: {exc}")
+        return (DELETE_OK, None)
     except OSError as exc:
-        if getattr(exc, "winerror", None) in (5, 32, 33):
-            return (False, True, None)
-        return (False, False, f"{to_display_path(long_path)}: {exc}")
+        first_exc: OSError = exc
+
+    if isinstance(first_exc, PermissionError) and is_readonly_marked(stat_res):
+        try:
+            os.chmod(long_path, stat.S_IWRITE)
+            os.unlink(long_path)
+            return (DELETE_OK, None)
+        except OSError as retry_exc:
+            first_exc = retry_exc
+
+    if isinstance(first_exc, FileNotFoundError):
+        # Removed by its owner between scan and delete; nothing to reclaim.
+        return (DELETE_GONE, None)
+    winerror = getattr(first_exc, "winerror", None)
+    if winerror in _LOCK_WINERRORS:
+        return (DELETE_LOCKED, None)
+    if isinstance(first_exc, PermissionError):
+        return (DELETE_DENIED, f"{to_display_path(long_path)}: {first_exc}")
+    return (DELETE_ERROR, f"{to_display_path(long_path)}: {first_exc}")
 
 
 def _prune_empty_subdirs(
@@ -201,17 +227,27 @@ def _clean_single_target(
                 res.skipped_recent_files += 1
                 continue
 
-        deleted, locked, err_msg = _unlink_with_readonly_retry(file_path, st)
-        if deleted:
+        outcome, err_msg = _unlink_with_readonly_retry(file_path, st)
+        if outcome == DELETE_OK:
             res.files_deleted += 1
             res.freed_bytes += size
-        elif locked:
+        elif outcome == DELETE_LOCKED:
             res.skipped_locked_files += 1
             res.skipped_locked_bytes += size
-        elif err_msg:
+        elif outcome == DELETE_DENIED:
+            res.skipped_denied_files += 1
+            res.skipped_denied_bytes += size
+            if err_msg and res.skipped_denied_files <= MAX_ERROR_SAMPLES:
+                res.errors.append(err_msg)
+        elif outcome == DELETE_ERROR and err_msg:
             res.errors.append(err_msg)
 
     res.dirs_removed = _prune_empty_subdirs(target, cutoff_ts, cutoff_hours)
+    if res.skipped_denied_files > MAX_ERROR_SAMPLES:
+        res.errors.append(
+            f"Access denied on {res.skipped_denied_files - MAX_ERROR_SAMPLES} more file(s) "
+            "(running programs or files you don't own)."
+        )
     if target.app_label and res.skipped_locked_bytes > 0:
         res.lock_hint = (
             f"Close {target.app_label} and re-run to reclaim an extra "
@@ -236,6 +272,7 @@ def _merge_reports(reports: list[CleanReport], cutoff_hours: int, elevated: bool
         total_skipped_recent=sum(r.skipped_recent_files for r in results),
         total_skipped_locked=sum(r.skipped_locked_files for r in results),
         total_skipped_locked_bytes=sum(r.skipped_locked_bytes for r in results),
+        total_skipped_denied=sum(r.skipped_denied_files for r in results),
         results=results,
         errors=errors,
     )
@@ -289,6 +326,7 @@ def execute_cleanup(
         total_skipped_recent=sum(r.skipped_recent_files for r in standard_results),
         total_skipped_locked=sum(r.skipped_locked_files for r in standard_results),
         total_skipped_locked_bytes=sum(r.skipped_locked_bytes for r in standard_results),
+        total_skipped_denied=sum(r.skipped_denied_files for r in standard_results),
         results=standard_results,
         errors=unknown_errors,
     )
@@ -359,6 +397,7 @@ def execute_cleanup(
             total_skipped_recent=sum(r.skipped_recent_files for r in elevated_results),
             total_skipped_locked=sum(r.skipped_locked_files for r in elevated_results),
             total_skipped_locked_bytes=sum(r.skipped_locked_bytes for r in elevated_results),
+            total_skipped_denied=sum(r.skipped_denied_files for r in elevated_results),
             results=elevated_results,
             errors=list(handoff.get("errors", [])),
         )

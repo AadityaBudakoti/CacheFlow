@@ -1,1 +1,1 @@
-"""Core modules for the local offline DiskSweep utility."""
+"""Core modules for the local offline CacheFlow utility."""

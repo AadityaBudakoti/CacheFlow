@@ -1,4 +1,4 @@
-"""Localhost HTTP server for DiskSweep with CSRF token, Host/Origin check, and single-instance lock."""
+"""Localhost HTTP server for CacheFlow with CSRF token, Host/Origin check, and single-instance lock."""
 
 from __future__ import annotations
 
@@ -26,7 +26,7 @@ from core.win_shell import is_pid_alive, reveal_in_explorer
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
-class DiskSweepAppContext:
+class CacheFlowAppContext:
     """Shared state passed to HTTP request handlers."""
 
     def __init__(
@@ -46,8 +46,8 @@ class DiskSweepAppContext:
         self.shutdown_event = threading.Event()
 
 
-def _build_handler(ctx: DiskSweepAppContext) -> type[BaseHTTPRequestHandler]:
-    class DiskSweepHandler(BaseHTTPRequestHandler):
+def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
+    class CacheFlowHandler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
 
         def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
@@ -118,8 +118,8 @@ def _build_handler(ctx: DiskSweepAppContext) -> type[BaseHTTPRequestHandler]:
                 rendered = html.replace("__SWEEP_TOKEN__", ctx.token)
                 self._send_bytes(HTTPStatus.OK, rendered.encode("utf-8"), "text/html; charset=utf-8")
                 return
-            if path == "/styles.css":
-                css = (STATIC_DIR / "styles.css").read_bytes()
+            if path == "/app.css":
+                css = (STATIC_DIR / "app.css").read_bytes()
                 self._send_bytes(HTTPStatus.OK, css, "text/css; charset=utf-8")
                 return
             if path == "/app.js":
@@ -250,11 +250,11 @@ def _build_handler(ctx: DiskSweepAppContext) -> type[BaseHTTPRequestHandler]:
 
             self._send_json(HTTPStatus.NOT_FOUND, {"error": "Not found."})
 
-    return DiskSweepHandler
+    return CacheFlowHandler
 
 
 def _probe_existing_instance(lock_file: Path) -> tuple[int, str] | None:
-    """Return (port, token) if a live DiskSweep instance is responding, else None."""
+    """Return (port, token) if a live CacheFlow instance is responding, else None."""
     if not lock_file.exists():
         return None
     try:
@@ -287,10 +287,10 @@ def create_server(
     storage: SweepStorage,
     script_path: Path,
     port: int = 0,
-) -> tuple[ThreadingHTTPServer, DiskSweepAppContext]:
+) -> tuple[ThreadingHTTPServer, CacheFlowAppContext]:
     """Create a configured ThreadingHTTPServer bound to 127.0.0.1."""
     token = secrets.token_urlsafe(24)
-    ctx = DiskSweepAppContext(storage=storage, script_path=script_path, token=token, port=port)
+    ctx = CacheFlowAppContext(storage=storage, script_path=script_path, token=token, port=port)
     handler_cls = _build_handler(ctx)
     httpd = ThreadingHTTPServer(("127.0.0.1", port), handler_cls)
     ctx.port = httpd.server_address[1]
@@ -309,9 +309,9 @@ def serve_web_ui(
     lock_file = storage.data_dir / "server.lock"
     existing = _probe_existing_instance(lock_file)
     if existing is not None:
-        existing_port, existing_token = existing
-        url = f"http://127.0.0.1:{existing_port}/?token={existing_token}"
-        print(f"DiskSweep is already running at http://127.0.0.1:{existing_port}/")
+        existing_port, _existing_token = existing
+        url = f"http://127.0.0.1:{existing_port}/"
+        print(f"CacheFlow is already running at http://127.0.0.1:{existing_port}/")
         if open_browser:
             webbrowser.open(url)
         return 0
@@ -321,12 +321,11 @@ def serve_web_ui(
     lock_file.write_text(json.dumps(lock_payload), encoding="utf-8")
 
     display_url = f"http://127.0.0.1:{ctx.port}/"
-    launch_url = f"{display_url}?token={ctx.token}"
-    print(f"DiskSweep Web UI running at {display_url}")
+    print(f"CacheFlow Web UI running at {display_url}")
     print("Press Ctrl+C or click 'Stop Server' in the dashboard to exit.")
 
     if open_browser:
-        threading.Timer(0.25, lambda: webbrowser.open(launch_url)).start()
+        threading.Timer(0.25, lambda: webbrowser.open(display_url)).start()
 
     try:
         httpd.serve_forever()

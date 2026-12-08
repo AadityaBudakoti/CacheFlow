@@ -1,4 +1,4 @@
-"""Local SQLite WAL storage and JSONL audit log for DiskSweep."""
+"""Local SQLite WAL storage and JSONL audit log for CacheFlow."""
 
 from __future__ import annotations
 

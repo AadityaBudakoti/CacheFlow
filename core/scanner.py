@@ -1,4 +1,4 @@
-"""Non-destructive dry-run scanner for DiskSweep targets."""
+"""Non-destructive dry-run scanner for CacheFlow targets."""
 
 from __future__ import annotations
 
@@ -41,6 +41,7 @@ class TargetScanResult:
     skipped_system_files: int = 0
     access_denied_dirs: int = 0
     status: str = "empty"
+    size_is_partial: bool = False
     running_app_hint: str | None = None
     paths: list[str] = field(default_factory=list)
 
@@ -57,6 +58,8 @@ class ScanReport:
     total_skipped_recent_bytes: int
     total_skipped_recent_files: int
     targets: list[TargetScanResult]
+    total_elevation_bytes: int = 0
+    total_elevation_files: int = 0
 
     def to_dict(self) -> dict:
         """Return a JSON-serializable dictionary representation."""
@@ -68,6 +71,8 @@ class ScanReport:
             "total_reclaimable_files": self.total_reclaimable_files,
             "total_skipped_recent_bytes": self.total_skipped_recent_bytes,
             "total_skipped_recent_files": self.total_skipped_recent_files,
+            "total_elevation_bytes": self.total_elevation_bytes,
+            "total_elevation_files": self.total_elevation_files,
             "targets": [asdict(t) for t in self.targets],
         }
 
@@ -173,6 +178,8 @@ def scan_targets(
     total_files = 0
     total_recent_bytes = 0
     total_recent_files = 0
+    total_elevation_bytes = 0
+    total_elevation_files = 0
 
     for target in resolve_targets(env=env):
         if target.kind == "recycle_bin":
@@ -194,10 +201,7 @@ def scan_targets(
             paths=existing_paths,
         )
 
-        if target.requires_admin and not is_admin:
-            res.status = "requires_elevation"
-            results.append(res)
-            continue
+        needs_elevation = target.requires_admin and not is_admin
 
         if not existing_paths:
             res.status = "missing"
@@ -229,6 +233,15 @@ def scan_targets(
                 label = target.app_label or target.name
                 res.running_app_hint = f"{label} is open — some cache files may be locked until closed."
 
+        # Sizes are measured read-only even without admin; folders the user can't
+        # list are reported as partial so the UI can say "at least X".
+        res.size_is_partial = res.access_denied_dirs > 0
+        if needs_elevation:
+            res.status = "requires_elevation"
+            results.append(res)
+            total_elevation_bytes += res.reclaimable_bytes
+            total_elevation_files += res.reclaimable_files
+            continue
         if res.access_denied_dirs > 0 and res.reclaimable_files == 0:
             res.status = "requires_elevation" if target.requires_admin else "partial"
         elif res.reclaimable_files > 0:
@@ -251,4 +264,6 @@ def scan_targets(
         total_skipped_recent_bytes=total_recent_bytes,
         total_skipped_recent_files=total_recent_files,
         targets=results,
+        total_elevation_bytes=total_elevation_bytes,
+        total_elevation_files=total_elevation_files,
     )

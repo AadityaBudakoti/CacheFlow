@@ -107,11 +107,31 @@ def effective_timestamp(stat_result: os.stat_result) -> float:
 
 
 def resolve_data_dir() -> Path:
-    """Return the local directory for DiskSweep database, lock, and audit logs."""
+    """Return the local directory for CacheFlow database, lock, and audit logs."""
     override = os.environ.get("SWEEP_DATA_DIR", "").strip()
     if override:
         return Path(override)
     local_app_data = os.environ.get("LOCALAPPDATA", "").strip()
-    if local_app_data:
-        return Path(local_app_data) / "DiskSweep"
-    return Path.home() / ".local" / "share" / "DiskSweep"
+    base = Path(local_app_data) if local_app_data else Path.home() / ".local" / "share"
+    data_dir = base / "CacheFlow"
+    migrate_legacy_data_dir(base / LEGACY_DATA_DIR_NAME, data_dir)
+    return data_dir
+
+
+LEGACY_DATA_DIR_NAME = "DiskSweep"
+
+
+def migrate_legacy_data_dir(legacy_dir: Path, data_dir: Path) -> bool:
+    """Move the pre-rename DiskSweep data folder to CacheFlow once.
+
+    Only runs when the old folder exists and the new one does not, so it never
+    overwrites newer CacheFlow data. Returns True when a move happened.
+    """
+    try:
+        if data_dir.exists() or not legacy_dir.is_dir():
+            return False
+        os.replace(legacy_dir, data_dir)
+        return True
+    except OSError:
+        # A running old instance can hold the SQLite file open; fall back to a fresh folder.
+        return False

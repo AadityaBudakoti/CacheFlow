@@ -42,7 +42,7 @@ def _parse_str_csv(raw: str) -> list[str]:
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="sweep",
-        description="DiskSweep — 100% offline Windows cache cleaner and storage observatory.",
+        description="CacheFlow — 100% offline Windows cache cleaner and storage observatory.",
         add_help=True,
     )
     parser.add_argument("--exec-plan", help=argparse.SUPPRESS)

@@ -1,4 +1,4 @@
-# CacheFlow (`DiskSweep` / `sweep`)
+# CacheFlow (`sweep`)
 
 A **100% offline Windows storage cleaner, read-only `Downloads`/build-artifact explorer, and user-data inventory tracker** built purely on the Python standard library (zero external dependencies, zero cloud calls).
 
@@ -58,6 +58,18 @@ Once installed, you can run `sweep`, `sweep scan`, `sweep clean`, or `sweep /com
 | `sweep /commands` | Print all commands, flags, and examples (`commands`, `/?`) |
 
 ---
+
+## Developing the Web UI
+
+The dashboard is a React app in [`ui/`](ui/) built with components from the [`AadityaBudakoti/react`](https://github.com/AadityaBudakoti/react) library (`@lib/core` and `@lib/react`, vendored in `ui/vendor/lib`). The built files are committed to `web/static/`, so **using CacheFlow never needs Node**. Only changing the UI does (Node 20+):
+
+```powershell
+cd ui
+npm ci
+npm run build                     # type-checks, then writes web/static/{index.html,app.js,app.css}
+npx vite build --mode preview     # ui/dist-preview/index.html: one file with made-up data, no server needed
+npm run sync-lib -- ..\..\react    # refresh the vendored components from a local checkout of the library
+```
 
 ## Running Tests
 

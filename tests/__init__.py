@@ -1,1 +1,1 @@
-"""Test suite for DiskSweep."""
+"""Test suite for CacheFlow."""

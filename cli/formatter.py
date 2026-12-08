@@ -13,7 +13,7 @@ from core.scanner import ScanReport
 
 def render_commands_sheet() -> str:
     """Return the compact /commands reference sheet."""
-    return """DiskSweep — Short Offline Commands
+    return """CacheFlow — Short Offline Commands
 ==================================
 
   sweep                    Launch & auto-open the Local Web UI dashboard
@@ -49,7 +49,7 @@ Examples
 def print_scan_report(report: ScanReport) -> None:
     """Print a readable dry-run summary grouped by tier."""
     mode = "Elevated Admin" if report.is_admin else "Standard Mode"
-    print(f"\nDiskSweep Dry-Run Scan  [{mode} | Temp Age Guard: {report.cutoff_hours}h]")
+    print(f"\nCacheFlow Dry-Run Scan  [{mode} | Temp Age Guard: {report.cutoff_hours}h]")
     print("-" * 74)
 
     by_tier: dict[int, list] = {1: [], 2: [], 3: [], 4: []}
@@ -63,7 +63,13 @@ def print_scan_report(report: ScanReport) -> None:
         print(f"\n{TIER_LABELS[tier_num]}")
         for t in items:
             if t.status == "requires_elevation":
-                size_str = "[Requires UAC]"
+                if t.reclaimable_bytes > 0:
+                    prefix = ">= " if t.size_is_partial else ""
+                    size_str = f"{prefix}{format_bytes(t.reclaimable_bytes)} [Requires UAC]"
+                elif t.size_is_partial:
+                    size_str = "[Requires UAC — size hidden]"
+                else:
+                    size_str = "[Requires UAC]"
             elif t.status == "missing":
                 size_str = "[Not found]"
             else:
@@ -77,6 +83,11 @@ def print_scan_report(report: ScanReport) -> None:
         f"Total Reclaimable (unlocked user targets): "
         f"{format_bytes(report.total_reclaimable_bytes)} ({report.total_reclaimable_files} items)"
     )
+    if report.total_elevation_bytes:
+        print(
+            f"Extra with Admin (--elevated): at least "
+            f"{format_bytes(report.total_elevation_bytes)} ({report.total_elevation_files} items)"
+        )
     if report.total_skipped_recent_files:
         print(
             f"Protected Recent Temp Files (< {report.cutoff_hours}h): "
@@ -94,7 +105,8 @@ def print_clean_report(report: CleanReport) -> None:
     for r in report.results:
         line = (
             f"  - {r.name:<34} Freed {format_bytes(r.freed_bytes):>10} "
-            f"({r.files_deleted} files, {r.skipped_locked_files} locked)"
+            f"({r.files_deleted} files, {r.skipped_locked_files} locked, "
+            f"{r.skipped_denied_files} denied)"
         )
         print(line)
         if r.lock_hint:
@@ -106,7 +118,8 @@ def print_clean_report(report: CleanReport) -> None:
     print(
         f"Total Freed: {format_bytes(report.total_freed_bytes)} | "
         f"Deleted: {report.total_files_deleted} files, {report.total_dirs_removed} empty dirs | "
-        f"Skipped (recent/locked): {report.total_skipped_recent} / {report.total_skipped_locked}"
+        f"Skipped (recent/locked/denied): {report.total_skipped_recent} / "
+        f"{report.total_skipped_locked} / {report.total_skipped_denied}"
     )
 
 
@@ -179,7 +192,7 @@ def print_inventory_summary(inv: dict[str, Any]) -> None:
 
 def print_history(history: dict[str, Any]) -> None:
     """Print cleanup audit log and lifetime freed space."""
-    print("\nDiskSweep Freed Space History")
+    print("\nCacheFlow Freed Space History")
     print("-" * 74)
     print(
         f"Lifetime Freed: {format_bytes(history['lifetime_freed_bytes'])} across "

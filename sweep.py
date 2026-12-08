@@ -1,4 +1,4 @@
-"""DiskSweep entrypoint with UTF-8 console reconfiguration."""
+"""CacheFlow entrypoint with UTF-8 console reconfiguration."""
 
 from __future__ import annotations
 

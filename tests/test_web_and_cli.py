@@ -42,6 +42,16 @@ class WebAndCliTests(unittest.TestCase):
                 self.assertEqual(resp.status, 200)
                 html = resp.read().decode("utf-8")
                 self.assertIn(ctx.token, html)
+                self.assertNotIn("__SWEEP_TOKEN__", html)
+                self.assertIn('src="/app.js"', html)
+                self.assertIn('href="/app.css"', html)
+
+            # 1b. The built React bundle and stylesheet are served with the right types.
+            for asset, ctype in (("/app.js", "application/javascript"), ("/app.css", "text/css")):
+                with urllib.request.urlopen(f"{base_url}{asset}", timeout=2) as resp:
+                    self.assertEqual(resp.status, 200)
+                    self.assertTrue(resp.headers["Content-Type"].startswith(ctype))
+                    self.assertGreater(len(resp.read()), 1000)
 
             # 2. Unauthorized API request without X-Sweep-Token is rejected with 403.
             req_no_tok = urllib.request.Request(f"{base_url}/api/history")

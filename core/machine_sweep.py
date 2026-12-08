@@ -206,7 +206,7 @@ class BackgroundSweepManager:
                 target=self._run_worker,
                 args=(roots,),
                 daemon=True,
-                name="DiskSweep-MachineSweep",
+                name="CacheFlow-MachineSweep",
             )
             self._thread.start()
             return (True, "Machine sweep started.")

@@ -1,6 +1,6 @@
 # CacheFlow (`sweep`) — Comprehensive User Guide
 
-Welcome to **CacheFlow** (`DiskSweep` / `sweep`), a completely offline Windows storage cleaner, read-only project bloat explorer, and personal data baseline tracker built exclusively with Python's standard library.
+Welcome to **CacheFlow** (`sweep`), a completely offline Windows storage cleaner, read-only project bloat explorer, and personal data baseline tracker built exclusively with Python's standard library.
 
 ---
 
@@ -50,34 +50,43 @@ sweep /commands
 ## 2. Using the Local Web UI
 
 Running `sweep` (with no arguments) or `sweep ui`:
-1. Checks `%LOCALAPPDATA%\DiskSweep\server.lock` to see if an instance is already alive. If so, it brings up the existing dashboard instead of starting a conflicting server.
+1. Checks `%LOCALAPPDATA%\CacheFlow\server.lock` to see if an instance is already alive. If so, it brings up the existing dashboard instead of starting a conflicting server.
 2. Starts a local `ThreadingHTTPServer` bound strictly to `127.0.0.1` on an OS-assigned free port (unless `--port N` is specified).
 3. Automatically opens your default web browser.
 
 ### Top Bar Controls
-- **Standard Mode / Elevated Admin badge:** Shows current privilege state.
-- **Lifetime Freed badge:** Cumulative space reclaimed across all recorded cleanup runs.
-- **Refresh Scan:** Re-evaluates disk targets, inventory, and history (plus Read-Only Explorer if opened).
-- **Stop Server:** Cleanly shuts down the Python HTTP server and removes `server.lock` so nothing stays running in the background.
+- **Standard / Admin pill:** Shows whether CacheFlow is running elevated.
+- **Freed so far pill:** Total space reclaimed across all recorded cleanup runs.
+- **Appearance:** Match system, Light or Dark (remembered in this browser).
+- **Rescan (↻):** Re-evaluates disk targets, inventory and history (plus the Explorer if it has been opened).
+- **Stop (⏻):** Asks to confirm, then shuts down the Python server and removes `server.lock` so nothing keeps running in the background.
 
 ### Dashboard Tabs
 
-1. **Clean & Reclaim**
-   - **Temp File Recency Guard:** Choose `24h (Safe)` (default), `48h`, `7 days`, `30 days`, `All unlocked (0h)`, or enter custom hours and click **Apply**.
-   - **Target Checkboxes:** Organized into Tiers 1–4. Targets requiring elevation display a `Requires UAC` badge; targets currently locked by open apps (e.g., Chrome, Edge, VS Code, Discord) display a running-process hint.
-   - **Clean Selected:** Executes direct permanent deletion on checked targets and displays reclaimed space, deleted item counts, skipped recent/locked counts, and any close-app lock hints.
+1. **Overview**
+   - Total space you can reclaim right now, a ring showing where it sits (Temp & Trash, Windows caches, Browser & app caches, Developer caches), and the biggest caches as a bar chart.
+   - Cards for space cleanable now, extra space available with admin, space freed so far (with a trend), and recent temp files kept safe.
+   - A summary of your last inventory, or a button to start the first one.
 
-2. **Read-Only Explorer**
-   - Loads on demand when clicked. Nothing here can be deleted from the tool.
-   - Adjust **Stale installer threshold (days)** (default `30`) and click **Rescan Folders**.
-   - Click **Reveal** next to any build folder, stale installer, or large download to highlight it directly in Windows File Explorer (`explorer.exe /select,...`).
+2. **Clean**
+   - **Keep temp files newer than:** `24 h` (default), `48 h`, `7 days`, `30 days`, `No limit`, or **Custom** hours. Applies to targets marked **Age guard**.
+   - **Targets** grouped by tier, each with a **Select all** box. Badges show **Needs admin**, **Age guard**, how many recent files are kept, and when an app is open (its cache files may be locked). Hover or focus a size to see the folders it covers.
+   - **Admin-only targets are measured before you clean:** folders a standard user can read show their size; folders that can't be read say **Hidden** or show **≥** (at least) a size.
+   - Apps or tools that aren't installed collapse into one "Not on this PC" line per group.
+   - **Clean selected** opens a confirmation listing every target and size, the age rule, whether the Recycle Bin is included, and whether Windows will ask for admin. The result card shows space freed, files kept as recent, files **in use** (with "close the app" hints) and files where **access was denied**, plus any messages.
 
-3. **Machine Inventory**
-   - On first run (before any baseline exists), a prominent **Start First-Run Machine Sweep** banner appears at the top of the app.
-   - Displays live non-blocking scan progress, **Images / Audio / Video / Documents / Archives / `.env Files`** counts & sizes, OneDrive cloud placeholder counts, deltas relative to your baseline snapshot, and filterable local metadata tables for `.env` locations and large user files (`>= 100 MB`).
+3. **Explorer** (read-only)
+   - Loads when first opened. Nothing here can be deleted from CacheFlow.
+   - **Project build folders** with totals per kind and a size bar; **Downloads** switches between **Old installers** (set **Older than** in days) and **Largest**.
+   - **Show** opens the item in Windows File Explorer (`explorer.exe /select,...`).
 
-4. **Freed Space Log**
-   - Displays total cleanup runs, lifetime files removed, lifetime reclaimed bytes, the path to `history.jsonl`, and a per-run breakdown table.
+4. **Inventory**
+   - Before the first sweep, a panel explains what is counted and skipped, with **Start sweep**.
+   - While sweeping: live counts, the drive being scanned, and **Cancel**.
+   - Afterwards: Images, Video, Audio, Documents, Archives & installers and `.env` files, each with count, size and change since the baseline; plus **Large files (100 MB and up)** and **.env files** lists with a path filter and **Show** buttons.
+
+5. **History**
+   - Total freed, number of cleanups, biggest single cleanup, a chart of the last runs, and the cleanup log. Click a run to see each target's result. The path to `history.jsonl` is shown.
 
 ---
 
@@ -223,7 +232,7 @@ When you run CacheFlow for the first time (no baseline exists yet), the UI shows
 - **What it counts:** Scans all fixed local drives (`DRIVE_FIXED`) for **Images**, **Audio**, **Video**, **Documents**, **Archives/Installers**, **`.env` files** (excluding `.env.example`, `.env.sample`, `.env.template`, `.env.dist`), and overall user files.
 - **Anti-Inflation Exclusions:** Prunes `Windows`, `Program Files`, `Program Files (x86)`, `ProgramData`, `$Recycle.Bin`, `System Volume Information`, `Recovery`, `PerfLogs`, `AppData`, `.git`, `node_modules`, `target`, `.venv`, `venv`, `__pycache__`, `.cargo`, `.nuget`, and `.gradle` before descending—keeping counts focused on user-saved files rather than OS/app UI assets.
 - **OneDrive "Files On-Demand" Protection:** Checks `st_file_attributes` for `FILE_ATTRIBUTE_OFFLINE`, `FILE_ATTRIBUTE_RECALL_ON_OPEN`, and `FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS`. Cloud-only placeholders are tallied separately without opening file handles or triggering cloud downloads.
-- **`.env` Privacy Guarantee:** File contents are **never opened or read**. Only counts, byte sizes, timestamps, and local file paths are stored in local SQLite (`%LOCALAPPDATA%\DiskSweep\sweep.db`).
+- **`.env` Privacy Guarantee:** File contents are **never opened or read**. Only counts, byte sizes, timestamps, and local file paths are stored in local SQLite (`%LOCALAPPDATA%\CacheFlow\sweep.db`).
 - **Baseline Deltas:** Running **Re-Sweep Machine** (`sweep inventory --sweep`) later shows category count and byte deltas compared to your first baseline snapshot.
 
 ---
@@ -244,13 +253,15 @@ Both `sweep audit` and the **Read-Only Explorer** tab are strictly read-only:
 
 ## 9. Freed Space Audit Log & Local Storage Files
 
-All persistence lives locally under `%LOCALAPPDATA%\DiskSweep\` (override with the `SWEEP_DATA_DIR` environment variable):
+All persistence lives locally under `%LOCALAPPDATA%\CacheFlow\` (override with the `SWEEP_DATA_DIR` environment variable):
 
 | File | Purpose |
 | --- | --- |
 | `sweep.db` | SQLite database (`WAL` mode + `busy_timeout=5000`) storing `cleanup_runs`, `machine_snapshots`, and indexed metadata paths |
 | `history.jsonl` | Append-only line-delimited JSON audit log of every cleanup run |
 | `server.lock` | Ephemeral PID/port/token lock while the Web UI server is running (auto-removed on clean exit) |
+
+Upgrading from DiskSweep: on first run, an existing `%LOCALAPPDATA%\DiskSweep\` folder is moved to `%LOCALAPPDATA%\CacheFlow\`, as long as a `CacheFlow` folder doesn't exist yet. Your history and inventory baseline come along.
 
 ---
 
@@ -281,7 +292,7 @@ sweep audit --roots "D:\Projects,E:\Repos"
 **Q: Can I test or run CacheFlow with an isolated data directory?**
 Yes—set `SWEEP_DATA_DIR` before running:
 ```powershell
-$env:SWEEP_DATA_DIR = "C:\Temp\DiskSweepTest"
+$env:SWEEP_DATA_DIR = "C:\Temp\CacheFlowTest"
 python sweep.py scan
 ```
 

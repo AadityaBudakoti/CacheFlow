@@ -1,1 +1,1 @@
-"""Command-line interface package for DiskSweep."""
+"""Command-line interface package for CacheFlow."""
