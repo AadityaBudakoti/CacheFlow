@@ -74,6 +74,8 @@ class BuildArtifactItem:
     size_bytes: int
     file_count: int
     modified_ts: float
+    # Newest change in the build folder or its project's top-level files.
+    last_used_ts: float = 0.0
 
 
 @dataclass
@@ -139,6 +141,27 @@ def _measure_subtree(root_long: str) -> tuple[int, int, float]:
         except OSError:
             continue
     return (total_bytes, file_count, latest_ts)
+
+
+def project_last_used(build_dir: Path, build_latest_ts: float) -> float:
+    """Newest change across the build folder and its project's own top-level entries.
+
+    node_modules changes on every install and a project's files on every edit; either
+    means the project is in use.
+    """
+    latest = build_latest_ts
+    try:
+        with os.scandir(to_long_path(build_dir.parent)) as it:
+            for entry in it:
+                if os.path.normcase(entry.name) == os.path.normcase(build_dir.name):
+                    continue
+                try:
+                    latest = max(latest, effective_timestamp(entry.stat(follow_symlinks=False)))
+                except OSError:
+                    continue
+    except OSError:
+        pass
+    return latest
 
 
 def _classify_build_dir(name: str, parent_dir: Path, entry_path: Path) -> str | None:
@@ -287,6 +310,9 @@ def scan_build_artifacts_readonly(
                                     size_bytes=size_bytes,
                                     file_count=file_count,
                                     modified_ts=latest_ts or effective_timestamp(st),
+                                    last_used_ts=project_last_used(
+                                        entry_display, latest_ts or effective_timestamp(st)
+                                    ),
                                 )
                             )
                             # Stop descending inside already-aggregated build folders.

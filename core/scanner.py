@@ -12,6 +12,7 @@ from pathlib import Path
 
 from core.config import DEFAULT_AGE_HOURS, TargetDefinition
 from core.progress import Progress
+from core.tools import find_tool, iter_unshared_files
 from core.fs_utils import (
     effective_timestamp,
     is_cloud_placeholder,
@@ -224,6 +225,26 @@ def scan_targets(
         if not existing_paths:
             res.status = "missing"
             results.append(res)
+            _done(res)
+            continue
+
+        if target.kind == "tool_prune":
+            # Hard-linked store: only files no project links to can be freed, and only
+            # the tool itself may remove them. No tool, nothing CacheFlow can do here.
+            if find_tool(target.tool or "", target.tool_candidates, env=env) is None:
+                res.status = "missing"
+                results.append(res)
+                _done(res)
+                continue
+            for _, size in iter_unshared_files([p for p in target.paths if p.is_dir()]):
+                if progress is not None:
+                    progress.tick(res.reclaimable_files, res.reclaimable_bytes)
+                res.reclaimable_files += 1
+                res.reclaimable_bytes += size
+            res.status = "ready" if res.reclaimable_files else "empty"
+            results.append(res)
+            total_bytes += res.reclaimable_bytes
+            total_files += res.reclaimable_files
             _done(res)
             continue
 

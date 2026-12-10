@@ -1,5 +1,6 @@
 // Preview-only fake Tidy backend with made-up files. Never in the production bundle.
 import type { Api } from "../api";
+import { BUILD_FOLDERS_PLAN } from "../tidy/types";
 import type {
   ApplyProgress,
   Decisions,
@@ -332,6 +333,7 @@ async function runUndo(runId: number) {
   for (const op of ops) {
     await sleep(60);
     op.undo_state = op.kind === "recycle" && op.size > 1024 * MB ? "recreated" : "restored";
+    if (op.kind === "recycle_dir") mockRecycledBuilds.delete(op.src);
     if (op.undo_state === "recreated") { recreated++; op.undo_note = "Re-created from the kept copy (the Recycle Bin had been emptied)."; }
     p.done++;
     p.events = [...p.events, { seq: p.done - 1, kind: op.kind, path: op.dst ?? op.src, dst: op.src, state: op.undo_state, note: op.undo_note } as OpEvent].slice(-12);
@@ -359,6 +361,66 @@ async function runRecover(runId: number, action: "finish" | "rollback") {
   job = { kind: "recover", status: "done", progress: { ...p }, result: { run_id: runId, run: done } };
 }
 
+/** Build folders the fake Recycle Bin is holding, so the fake audit can hide them. */
+export const mockRecycledBuilds = new Set<string>();
+/** Size and last-used time of each build folder the fake audit listed. */
+export const mockBuildInfo = new Map<string, { size: number; lastUsed: number }>();
+
+async function runRecycleBuilds(paths: string[], idleDays: number) {
+  const uniq = [...new Set(paths)];
+  const ops: TidyOp[] = uniq.map((src, i) => ({
+    id: runSeq * 100 + i, seq: i, kind: "recycle_dir", src, dst: null, keeper: null,
+    size: mockBuildInfo.get(src)?.size ?? 0, state: "pending", error: null, undo_state: null, undo_note: null, restored_to: null,
+  }));
+  const p: ApplyProgress = { total: ops.length, done: 0, current: "", kind: "", recycled: 0, recycled_bytes: 0, moved: 0, failed: 0, skipped: 0, events: [] };
+  job = { kind: "recycle_builds", status: "running", progress: p };
+  let stopped = false;
+  let folders = 0;
+  let bytes = 0;
+  for (const op of ops) {
+    if (cancelFlag) { stopped = true; op.state = "cancelled"; continue; }
+    await sleep(Math.min(900, 250 + op.size / (8 * MB)));
+    const info = mockBuildInfo.get(op.src);
+    const age = info ? Math.floor((now() - info.lastUsed) / 86400) : 999;
+    if (!info || mockRecycledBuilds.has(op.src)) {
+      op.state = "skipped";
+      op.error = "it's gone already";
+    } else if (age < idleDays) {
+      op.state = "skipped";
+      op.error = age === 0 ? `its project was used today (limit: ${idleDays} days)` : `its project was used ${age} day${age === 1 ? "" : "s"} ago (limit: ${idleDays} days)`;
+    } else if (op.src.includes("lab-assignment")) {
+      op.state = "skipped";
+      op.error = "in use by another program";
+    } else {
+      op.state = "done";
+      folders++;
+      bytes += op.size;
+      mockRecycledBuilds.add(op.src);
+    }
+    if (op.state === "skipped") p.skipped++;
+    p.done++;
+    p.current = op.src;
+    p.kind = op.kind;
+    p.events = [...p.events, { seq: p.done - 1, kind: op.kind, path: op.src, dst: null, state: op.state, note: op.error } as OpEvent].slice(-12);
+    job = { ...job, progress: { ...p } };
+  }
+  const parent = (x: string) => x.slice(0, x.lastIndexOf("\\"));
+  const run: TidyRun = {
+    id: runSeq++,
+    plan_id: BUILD_FOLDERS_PLAN,
+    target: uniq.length === 1 ? parent(uniq[0]!) : `${U}\\Projects`,
+    started_at: new Date().toISOString(),
+    finished_at: new Date().toISOString(),
+    status: stopped ? "cancelled" : p.skipped ? (folders ? "partial" : "done") : "done",
+    undone_at: null,
+    can_undo: folders > 0,
+    summary: { recycled: 0, recycled_bytes: 0, moved: 0, build_folders: folders, build_folders_bytes: bytes, skipped: p.skipped, failed: 0 },
+  };
+  opsByRun.set(run.id, ops);
+  runs.unshift(run);
+  job = { kind: "recycle_builds", status: "done", progress: { ...p }, result: { run_id: run.id, run: { ...run, ops: ops.map((o) => ({ ...o })) } } };
+}
+
 function start(fn: () => Promise<void>): { job: TidyJob } {
   if (job.status === "running") throw new Error("Tidy is already busy.");
   cancelFlag = false;
@@ -366,7 +428,7 @@ function start(fn: () => Promise<void>): { job: TidyJob } {
   return { job: { ...job } };
 }
 
-export const mockTidy: Pick<Api, "tidyState" | "tidyStatus" | "tidyRun" | "tidyScan" | "tidyApply" | "tidyUndo" | "tidyRecover" | "tidyCancel" | "tidyDiscard" | "tidyPickFolder"> = {
+export const mockTidy: Pick<Api, "tidyState" | "tidyStatus" | "tidyRun" | "tidyScan" | "tidyApply" | "tidyUndo" | "tidyRecover" | "tidyCancel" | "tidyDiscard" | "tidyPickFolder" | "tidyRecycleBuilds"> = {
   async tidyState() {
     await sleep(120);
     return state();
@@ -399,6 +461,10 @@ export const mockTidy: Pick<Api, "tidyState" | "tidyStatus" | "tidyRun" | "tidyS
   },
   async tidyDiscard() {
     plan = null;
+  },
+  async tidyRecycleBuilds(paths, idleDays) {
+    if (!paths.length) throw new Error("Choose at least one build folder.");
+    return start(() => runRecycleBuilds(paths, idleDays));
   },
   async tidyPickFolder() {
     await sleep(500);

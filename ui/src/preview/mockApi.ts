@@ -1,6 +1,6 @@
 // Preview-only fake backend with made-up data. Never included in the production bundle.
 import type { Api } from "../api";
-import { mockTidy, mockTidyUndoable } from "./mockTidy";
+import { mockBuildInfo, mockRecycledBuilds, mockTidy, mockTidyUndoable } from "./mockTidy";
 import type { CacheJob, JobProgress, TargetCleanResult, AuditReport, CleanReport, History, HistoryRun, Inventory, ScanReport, SweepStatus, TargetScan } from "../types";
 
 const MB = 1024 ** 2;
@@ -32,6 +32,14 @@ const DEFS: Def[] = [
   { id: "uv_cache", name: "Python uv Cache", tier: 4, description: "uv package cache (UV_CACHE_DIR or default).", requires_admin: false, respect_age_filter: false, default_selected: false, base: 0, files: 0, reclaimable_bytes: 0, reclaimable_files: 0, skipped_recent_files: 0, status: "missing", paths: [] },
   { id: "cargo_cache", name: "Rust Cargo Registry Cache", tier: 4, description: "Downloaded .crate tarballs in CARGO_HOME\\registry\\cache.", requires_admin: false, respect_age_filter: false, default_selected: false, base: 640 * MB, files: 1488, reclaimable_bytes: 0, reclaimable_files: 0, skipped_recent_files: 0, paths: [`${U}\\.cargo\\registry\\cache`] },
   { id: "npm_cache", name: "Node npm Cache", tier: 4, description: "npm package tarball cache (NPM_CONFIG_CACHE or default).", requires_admin: false, respect_age_filter: false, default_selected: false, base: 2.1 * GB, files: 30122, reclaimable_bytes: 0, reclaimable_files: 0, skipped_recent_files: 0, paths: [`${U}\\AppData\\Local\\npm-cache`] },
+  { id: "yarn_cache", name: "Yarn Cache", tier: 4, description: "Yarn package cache, Classic and Berry (YARN_CACHE_FOLDER or default). Projects re-download on next install.", requires_admin: false, respect_age_filter: false, default_selected: false, base: 1.4 * GB, files: 21403, reclaimable_bytes: 0, reclaimable_files: 0, skipped_recent_files: 0, paths: ["C:\\Users\\you\\AppData\\Local\\Yarn\\Cache", "C:\\Users\\you\\AppData\\Local\\Yarn\\Berry\\cache"] },
+  { id: "pnpm_store", name: "pnpm Store (unused packages)", tier: 4, description: "Packages no project links to any more. Cleaned with pnpm's own “pnpm store prune”, so projects keep working.", requires_admin: false, respect_age_filter: false, default_selected: false, base: 3.2 * GB, files: 88012, reclaimable_bytes: 0, reclaimable_files: 0, skipped_recent_files: 0, paths: ["C:\\Users\\you\\AppData\\Local\\pnpm\\store", "D:\\.pnpm-store"] },
+  { id: "gradle_cache", name: "Gradle Caches", tier: 4, description: "Downloaded dependencies and build caches in GRADLE_USER_HOME\\caches. Gradle re-downloads what it needs.", requires_admin: false, respect_age_filter: false, default_selected: false, base: 2.6 * GB, files: 14220, reclaimable_bytes: 0, reclaimable_files: 0, skipped_recent_files: 0, paths: ["C:\\Users\\you\\.gradle\\caches"] },
+  { id: "maven_repo", name: "Maven Local Repository", tier: 4, description: "Downloaded artifacts in .m2\\repository. Anything you installed yourself with “mvn install” is here too and needs rebuilding.", requires_admin: false, respect_age_filter: false, default_selected: false, base: 0, files: 0, reclaimable_bytes: 0, reclaimable_files: 0, skipped_recent_files: 0, status: "missing", paths: [] },
+  { id: "nuget_cache", name: "NuGet Package Caches", tier: 4, description: "Global NuGet packages plus HTTP and plugin caches (same as “dotnet nuget locals all --clear”).", requires_admin: false, respect_age_filter: false, default_selected: false, base: 910 * MB, files: 6630, reclaimable_bytes: 0, reclaimable_files: 0, skipped_recent_files: 0, paths: ["C:\\Users\\you\\.nuget\\packages", "C:\\Users\\you\\AppData\\Local\\NuGet\\v3-cache"] },
+  { id: "go_mod_cache", name: "Go Module Cache", tier: 4, description: "Downloaded Go modules in GOMODCACHE (same as “go clean -modcache”). Re-downloaded on next build.", requires_admin: false, respect_age_filter: false, default_selected: false, base: 0, files: 0, reclaimable_bytes: 0, reclaimable_files: 0, skipped_recent_files: 0, status: "missing", paths: [] },
+  { id: "go_build_cache", name: "Go Build Cache", tier: 4, description: "Compiled build outputs in GOCACHE (same as “go clean -cache”). The next build is slower once.", requires_admin: false, respect_age_filter: false, default_selected: false, base: 0, files: 0, reclaimable_bytes: 0, reclaimable_files: 0, skipped_recent_files: 0, status: "missing", paths: [] },
+  { id: "conda_pkgs", name: "Conda Package Cache (unused)", tier: 4, description: "Downloaded package archives and packages no environment uses. Cleaned with “conda clean --all --yes”, so environments keep working.", requires_admin: false, respect_age_filter: false, default_selected: false, base: 1.8 * GB, files: 9120, reclaimable_bytes: 0, reclaimable_files: 0, skipped_recent_files: 0, paths: ["C:\\Users\\you\\miniconda3\\pkgs", "C:\\Users\\you\\anaconda3\\pkgs"] },
 ];
 
 const cleaned = new Set<string>();
@@ -147,16 +155,17 @@ function audit(staleDays: number): AuditReport {
   }));
   const stale = items.filter((i) => i.is_installer_or_archive && i.age_days >= staleDays);
   const builds = [
-    ["node_modules/", "weather-dashboard", 1.2 * GB, 48211],
-    ["Rust target/", "game-prototype", 3.4 * GB, 9120],
-    ["node_modules/", "notes-web", 640 * MB, 30110],
-    ["Python venv", "ml-notebooks", 2.1 * GB, 41002],
-    ["Rust target/", "cli-tools", 880 * MB, 2210],
-    ["Python __pycache__", "ml-notebooks", 18 * MB, 220],
-    [".NET bin/", "lab-assignment", 74 * MB, 310],
+    ["node_modules/", "weather-dashboard", 1.2 * GB, 48211, 63],
+    ["Rust target/", "game-prototype", 3.4 * GB, 9120, 2],
+    ["node_modules/", "notes-web", 640 * MB, 30110, 41],
+    ["Python venv", "ml-notebooks", 2.1 * GB, 41002, 120],
+    ["Rust target/", "cli-tools", 880 * MB, 2210, 19],
+    ["Python __pycache__", "ml-notebooks", 18 * MB, 220, 120],
+    [".NET bin/", "lab-assignment", 74 * MB, 310, 210],
   ] as const;
   const artifacts = builds
-    .map(([kind, project, size, files]) => ({
+    .map(([kind, project, size, files, idle]) => ({
+      last_used_ts: Date.now() / 1000 - 86400 * idle - 3600,
       kind,
       project_name: project,
       path: `${U}\\Projects\\${project}\\${kind.includes("node") ? "node_modules" : kind.includes("Rust") ? "target" : kind.includes("venv") ? ".venv" : kind.includes("pycache") ? "__pycache__" : "bin"}`,
@@ -164,7 +173,9 @@ function audit(staleDays: number): AuditReport {
       file_count: files,
       modified_ts: Date.now() / 1000 - 86400 * 9,
     }))
+    .filter((a) => !mockRecycledBuilds.has(a.path))
     .sort((a, b) => b.size_bytes - a.size_bytes);
+  for (const a of artifacts) mockBuildInfo.set(a.path, { size: a.size_bytes, lastUsed: a.last_used_ts });
   return {
     generated_at: new Date().toISOString(),
     downloads_path: `${U}\\Downloads`,

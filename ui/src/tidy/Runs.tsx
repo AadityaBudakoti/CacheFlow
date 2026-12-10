@@ -3,7 +3,7 @@ import { Button, Dialog } from "@lib/react";
 import type { Tone } from "@lib/core";
 import { AnimatePresence, motion } from "motion/react";
 import { useTidy } from "./store";
-import type { ApplyProgress as AP, OpEvent, TidyOp, TidyRun } from "./types";
+import { BUILD_FOLDERS_PLAN, type ApplyProgress as AP, type OpEvent, type TidyOp, type TidyRun } from "./types";
 import { CATEGORIES } from "./categories";
 import { formatBytes, formatCount, formatDate, plural, splitPath, timeAgo } from "../format";
 import { Badge, Empty, Meter, Section, Skeleton } from "../components/ui";
@@ -22,6 +22,7 @@ const STATUS: Record<TidyRun["status"], { label: string; tone: Tone }> = {
 function runLine(r: TidyRun): string {
   const s = r.summary;
   const parts = [];
+  if (s.build_folders) parts.push(`${plural(s.build_folders, "build folder")} recycled (${formatBytes(s.build_folders_bytes)})`);
   if (s.recycled) parts.push(`${plural(s.recycled, "copy", "copies")} recycled (${formatBytes(s.recycled_bytes)})`);
   if (s.moved) parts.push(`${plural(s.moved, "file")} sorted`);
   if (!parts.length) parts.push("no changes");
@@ -33,7 +34,14 @@ export function WorkProgress() {
   const t = useTidy();
   const p = t.job.progress as AP | undefined;
   const kind = t.job.kind;
-  const title = kind === "undo" ? "Putting things back" : kind === "recover" ? "Recovering the interrupted run" : "Tidying up";
+  const title =
+    kind === "undo"
+      ? "Putting things back"
+      : kind === "recover"
+        ? "Recovering the interrupted run"
+        : kind === "recycle_builds"
+          ? "Moving build folders to the Recycle Bin"
+          : "Tidying up";
   const counts = new Map<string, number>();
   for (const e of p?.events ?? []) {
     if (e.kind === "move" && e.state === "done" && e.dst) {
@@ -124,7 +132,7 @@ function FeedLine({ e, undo }: { e: OpEvent; undo: boolean }) {
       </>
     );
   }
-  if (e.kind === "recycle") {
+  if (e.kind === "recycle" || e.kind === "recycle_dir") {
     return (
       <>
         <IconTrash size={14} /> <span>{name}</span> <span className="cf-muted">to the Recycle Bin</span>
@@ -187,7 +195,7 @@ export function LastRunCard() {
   );
 }
 
-function UndoDialog({ run, open, onOpenChange }: { run: TidyRun; open: boolean; onOpenChange: (o: boolean) => void }) {
+export function UndoDialog({ run, open, onOpenChange }: { run: TidyRun; open: boolean; onOpenChange: (o: boolean) => void }) {
   const t = useTidy();
   return (
     <Dialog
@@ -215,6 +223,16 @@ function UndoDialog({ run, open, onOpenChange }: { run: TidyRun; open: boolean; 
         </>
       }
     >
+      {run.plan_id === BUILD_FOLDERS_PLAN ? (
+        <ul className="cf-confirm-notes" role="list">
+          <li>
+            <IconTrash size={16} /> Build folders come back from the Recycle Bin. Any you've emptied from it since are gone for good, but your project's own install or build command makes them again.
+          </li>
+          <li>
+            <IconSort size={16} /> If a new folder with the same name has appeared, the returning one gets “(restored)” added. Nothing is overwritten.
+          </li>
+        </ul>
+      ) : (
       <ul className="cf-confirm-notes" role="list">
         <li>
           <IconTrash size={16} /> Recycled copies come back from the Recycle Bin. If it was emptied, they're re-created from the copy you kept, as long as that copy hasn't changed.
@@ -223,6 +241,7 @@ function UndoDialog({ run, open, onOpenChange }: { run: TidyRun; open: boolean; 
           <IconSort size={16} /> Sorted files move back. If something new now has the same name, the returning file gets “(restored)” added. Nothing is overwritten.
         </li>
       </ul>
+      )}
     </Dialog>
   );
 }
@@ -275,7 +294,7 @@ const OP_STATE: Record<string, { label: string; tone: Tone }> = {
 function OpRow({ op }: { op: TidyOp }) {
   const st = OP_STATE[op.undo_state ?? op.state] ?? { label: op.undo_state ?? op.state, tone: "gray" as Tone };
   const note = op.undo_note ?? op.error;
-  const verb = op.kind === "recycle" ? "Recycled" : op.kind === "move" ? "Moved" : "Folder";
+  const verb = op.kind === "recycle" ? "Recycled" : op.kind === "recycle_dir" ? "Build folder" : op.kind === "move" ? "Moved" : "Folder";
   return (
     <li className="td-op">
       <span className="td-op__kind cf-muted">{verb}</span>

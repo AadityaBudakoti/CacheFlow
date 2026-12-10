@@ -36,6 +36,8 @@ export interface Api {
   tidyScan(folder: string, searchElsewhere: boolean): Promise<{ job: TidyJob }>;
   tidyApply(planId: string, decisions: Decisions): Promise<{ job: TidyJob }>;
   tidyUndo(runId: number): Promise<{ job: TidyJob }>;
+  /** Explorer: build folders to the Recycle Bin; the server re-checks every path. */
+  tidyRecycleBuilds(paths: string[], idleDays: number): Promise<{ job: TidyJob }>;
   tidyRecover(runId: number, action: "finish" | "rollback"): Promise<{ job: TidyJob }>;
   tidyCancel(): Promise<void>;
   tidyDiscard(): Promise<void>;
@@ -111,6 +113,7 @@ export const httpApi: Api = {
   tidyRun: (id) => request(`/api/tidy/run?id=${encodeURIComponent(id)}`),
   tidyScan: (folder, search_elsewhere) => post("/api/tidy/scan", { folder, search_elsewhere }),
   tidyApply: (plan_id, decisions) => post("/api/tidy/apply", { plan_id, decisions }),
+  tidyRecycleBuilds: (paths, idle_days) => post("/api/tidy/recycle-builds", { paths, idle_days }),
   tidyUndo: (run_id) => post("/api/tidy/undo", { run_id }),
   tidyRecover: (run_id, action) => post("/api/tidy/recover", { run_id, action }),
   tidyCancel: async () => {

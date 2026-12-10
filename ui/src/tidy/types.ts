@@ -78,7 +78,7 @@ export interface ScanProgress {
 export interface OpEvent {
   /** Position in the run: a stable key for the live feed. */
   seq: number;
-  kind: "recycle" | "mkdir" | "move";
+  kind: "recycle" | "recycle_dir" | "mkdir" | "move";
   path: string;
   dst: string | null;
   state: string;
@@ -98,7 +98,7 @@ export interface ApplyProgress {
   events: OpEvent[];
 }
 
-export type JobKind = "scan" | "apply" | "undo" | "recover";
+export type JobKind = "scan" | "apply" | "undo" | "recover" | "recycle_builds";
 export type JobStatus = "idle" | "running" | "done" | "error" | "cancelled";
 
 export interface TidyJob {
@@ -106,12 +106,20 @@ export interface TidyJob {
   status: JobStatus;
   started?: number;
   error?: string | null;
-  result?: { plan_id?: string; run_id?: number; counts?: { restored: number; recreated: number; problems: number }; run?: TidyRun } | null;
+  result?: {
+    plan_id?: string;
+    run_id?: number;
+    counts?: { restored: number; recreated: number; problems: number };
+    run?: TidyRun | TidyRunDetail;
+  } | null;
   folder?: string;
   progress?: ScanProgress | ApplyProgress;
 }
 
 export type RunStatus = "running" | "done" | "partial" | "cancelled" | "interrupted" | "undone" | "undo_partial";
+
+/** plan_id of runs started from Explorer's build folders, not from a Tidy scan. */
+export const BUILD_FOLDERS_PLAN = "build-folders";
 
 export interface TidyRun {
   id: number;
@@ -127,6 +135,9 @@ export interface TidyRun {
     recycled_bytes?: number;
     moved?: number;
     folders_created?: number;
+    /** Build folders sent to the Recycle Bin from Explorer. */
+    build_folders?: number;
+    build_folders_bytes?: number;
     skipped?: number;
     failed?: number;
     pending?: number;
@@ -136,7 +147,7 @@ export interface TidyRun {
 export interface TidyOp {
   id: number;
   seq: number;
-  kind: "recycle" | "mkdir" | "move";
+  kind: "recycle" | "recycle_dir" | "mkdir" | "move";
   src: string;
   dst: string | null;
   keeper: string | null;

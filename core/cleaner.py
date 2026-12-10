@@ -25,6 +25,7 @@ from core.fs_utils import (
     to_long_path,
 )
 from core.progress import Progress
+from core.tools import find_tool, measure_unshared, run_tool
 from core.scanner import iter_target_files
 from core.targets import get_target_map
 from core.win_shell import (
@@ -191,6 +192,30 @@ def _prune_empty_subdirs(
     return removed
 
 
+def _clean_with_tool(target: TargetDefinition) -> TargetCleanResult:
+    """Run the store's own cleanup and report what it actually freed (before − after)."""
+    res = TargetCleanResult(id=target.id, name=target.name, tier=target.tier)
+    exe = find_tool(target.tool or "", target.tool_candidates)
+    if exe is None:
+        res.errors.append(f"{target.tool} wasn't found, so {target.name} was left alone.")
+        return res
+    stores = [p for p in target.paths if p.is_dir()]
+    if not stores:
+        return res
+    before_bytes, before_files = measure_unshared(stores)
+    # pnpm resolves its store from the working directory's drive, so prune each store
+    # from its own drive; other tools clean everything they know about in one run.
+    cwds: list[str | None] = [p.anchor or None for p in stores] if target.tool_per_path else [None]
+    for cwd in dict.fromkeys(cwds):
+        ok, msg = run_tool(exe, target.tool_args, cwd=cwd)
+        if not ok:
+            res.errors.append(msg)
+    after_bytes, after_files = measure_unshared(stores)
+    res.freed_bytes = max(0, before_bytes - after_bytes)
+    res.files_deleted = max(0, before_files - after_files)
+    return res
+
+
 def _clean_single_target(
     target: TargetDefinition,
     cutoff_hours: int,
@@ -209,6 +234,9 @@ def _clean_single_target(
         else:
             res.errors.append(err or "Failed to empty Recycle Bin.")
         return res
+
+    if target.kind == "tool_prune":
+        return _clean_with_tool(target)
 
     res = TargetCleanResult(id=target.id, name=target.name, tier=target.tier)
     for file_path, st, denied_delta in iter_target_files(target):

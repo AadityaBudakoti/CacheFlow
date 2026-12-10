@@ -2,8 +2,8 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { useToast } from "@lib/react";
 import type { Api } from "../api";
 import { useStore } from "../store";
-import { formatCount, plural } from "../format";
-import type { Decisions, FileAction, TidyGroup, TidyJob, TidyMove, TidyPlan, TidyRun, TidyRunDetail, TidyState } from "./types";
+import { formatBytes, formatCount, plural } from "../format";
+import { BUILD_FOLDERS_PLAN, type Decisions, type FileAction, type TidyGroup, type TidyJob, type TidyMove, type TidyPlan, type TidyRun, type TidyRunDetail, type TidyState } from "./types";
 
 type Overrides = Record<string, Record<string, FileAction>>;
 
@@ -47,6 +47,11 @@ interface TidyStore {
   lastRun: TidyRun | null;
   dismissLastRun: () => void;
   undo: (runId: number) => Promise<void>;
+  /** Explorer: send build folders to the Recycle Bin (one undoable run). */
+  recycleBuilds: (paths: string[], idleDays: number) => Promise<void>;
+  /** The last build-folder run from Explorer, for its result card and Undo. */
+  lastBuildRun: TidyRunDetail | null;
+  dismissLastBuildRun: () => void;
   recover: (runId: number, action: "finish" | "rollback") => Promise<void>;
   runDetail: Record<number, TidyRunDetail | undefined>;
   loadRun: (id: number) => Promise<void>;
@@ -82,6 +87,7 @@ export function TidyProvider({ api, children }: { api: Api; children: ReactNode 
   const [overrides, setOverrides] = useState<Overrides>({});
   const [skipMoves, setSkipMoves] = useState<Set<string>>(new Set());
   const [lastRun, setLastRun] = useState<TidyRun | null>(null);
+  const [lastBuildRun, setLastBuildRun] = useState<TidyRunDetail | null>(null);
   const [runDetail, setRunDetail] = useState<Record<number, TidyRunDetail | undefined>>({});
   const timer = useRef<number | null>(null);
   const plan = state?.plan ?? null;
@@ -110,6 +116,20 @@ export function TidyProvider({ api, children }: { api: Api; children: ReactNode 
         setSkipMoves(new Set());
       }
       const run = j.result?.run;
+      if (j.kind === "recycle_builds" && run) {
+        setLastBuildRun(run as TidyRunDetail);
+        const s = run.summary;
+        toast({
+          kind: s.build_folders ? "success" : "info",
+          title: s.build_folders ? `${plural(s.build_folders, "build folder")} recycled` : "Nothing was moved",
+          description: s.build_folders
+            ? `${formatBytes(s.build_folders_bytes ?? 0)} freed.` + (s.skipped ? ` ${formatCount(s.skipped)} skipped.` : "")
+            : "Every folder you chose was skipped. Explorer shows why.",
+        });
+        main.toggleSelected("recycle_bin", false);
+        void main.refreshAudit();
+        void main.refreshScan();
+      }
       if ((j.kind === "apply" || j.kind === "recover") && run) {
         setLastRun(run);
         main.toggleSelected("recycle_bin", false);
@@ -117,12 +137,17 @@ export function TidyProvider({ api, children }: { api: Api; children: ReactNode 
       }
       if (j.kind === "undo" && j.result?.counts) {
         const c = j.result.counts;
+        const builds = j.result.run?.plan_id === BUILD_FOLDERS_PLAN;
         setLastRun(null);
+        if (builds) {
+          setLastBuildRun(null);
+          void main.refreshAudit();
+        }
         toast({
           kind: c.problems ? "warning" : "success",
           title: c.problems ? "Undo finished with problems" : "Undone",
           description:
-            `${plural(c.restored + c.recreated, "file")} put back` +
+            `${plural(c.restored + c.recreated, builds ? "folder" : "file")} put back` +
             (c.recreated ? `, ${formatCount(c.recreated)} re-created from kept copies` : "") +
             (c.problems ? `. ${plural(c.problems, "file")} couldn't be restored; see the run's details.` : "."),
         });
@@ -320,6 +345,11 @@ export function TidyProvider({ api, children }: { api: Api; children: ReactNode 
   }, [api, overrides, plan, run, skipMoves]);
 
   const undo = useCallback((runId: number) => run(() => api.tidyUndo(runId), "Couldn't start undo"), [api, run]);
+  const recycleBuilds = useCallback(
+    (paths: string[], idleDays: number) =>
+      run(() => api.tidyRecycleBuilds(paths, idleDays), "Couldn't move the build folders"),
+    [api, run],
+  );
   const recover = useCallback(
     (runId: number, action: "finish" | "rollback") => run(() => api.tidyRecover(runId, action), "Couldn't recover that run"),
     [api, run],
@@ -363,12 +393,15 @@ export function TidyProvider({ api, children }: { api: Api; children: ReactNode 
       lastRun,
       dismissLastRun: () => setLastRun(null),
       undo,
+      recycleBuilds,
+      lastBuildRun,
+      dismissLastBuildRun: () => setLastBuildRun(null),
       recover,
       runDetail,
       loadRun,
       refresh,
     }),
-    [state, loading, error, folder, setFolder, pickFolder, searchElsewhere, job, plan, scan, cancel, discard, view, setKeeper, setRecycle, setMove, setCategory, skipMoves, resetChoices, apply, lastRun, undo, recover, runDetail, loadRun, refresh],
+    [state, loading, error, folder, setFolder, pickFolder, searchElsewhere, job, plan, scan, cancel, discard, view, setKeeper, setRecycle, setMove, setCategory, skipMoves, resetChoices, apply, lastRun, undo, recycleBuilds, lastBuildRun, recover, runDetail, loadRun, refresh],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

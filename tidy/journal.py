@@ -324,14 +324,14 @@ class TidyStore:
             return cur.rowcount
 
     def undoable_recycled_count(self) -> int:
-        """How many recycled files would lose their Recycle Bin undo if the bin were emptied."""
+        """How many recycled files and build folders would lose their undo if the bin were emptied."""
         ids = self.undoable_run_ids()
         if not ids:
             return 0
         marks = ",".join("?" * len(ids))
         with self._tx() as conn:
             row = conn.execute(
-                f"SELECT COUNT(*) AS n FROM tidy_ops WHERE kind='recycle' AND state='done' "
+                f"SELECT COUNT(*) AS n FROM tidy_ops WHERE kind IN ('recycle', 'recycle_dir') AND state='done' "
                 f"AND undo_state IS NULL AND run_id IN ({marks})",
                 ids,
             ).fetchone()

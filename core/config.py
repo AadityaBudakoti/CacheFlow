@@ -6,7 +6,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-TargetKind = Literal["directory", "recycle_bin", "glob_files"]
+# "tool_prune": a hard-linked package store cleaned by its own tool (see core/tools.py).
+TargetKind = Literal["directory", "recycle_bin", "glob_files", "tool_prune"]
 
 DEFAULT_AGE_HOURS = 24
 AGE_PRESETS_HOURS: tuple[int, ...] = (24, 48, 168, 720, 0)
@@ -143,6 +144,13 @@ class TargetDefinition:
     default_selected: bool = False
     app_label: str | None = None
     process_names: tuple[str, ...] = field(default_factory=tuple)
+    # tool_prune only: executable name, fixed arguments, and fallback install locations.
+    tool: str | None = None
+    tool_args: tuple[str, ...] = field(default_factory=tuple)
+    tool_candidates: tuple[Path, ...] = field(default_factory=tuple)
+    # Run the tool once per store, from that store's drive (pnpm resolves its store from
+    # the working directory's drive).
+    tool_per_path: bool = False
 
 
 def is_real_env_filename(filename: str) -> bool:

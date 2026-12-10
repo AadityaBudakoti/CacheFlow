@@ -1,6 +1,6 @@
 # CacheFlow (`sweep`)
 
-A **100% offline Windows storage cleaner, Recycle-Bin-safe duplicate finder and folder tidier, read-only `Downloads`/build-artifact explorer, and user-data inventory tracker** built purely on the Python standard library (zero external dependencies, zero cloud calls).
+A **100% offline Windows storage cleaner, Recycle-Bin-safe duplicate finder and folder tidier, `Downloads`/build-folder explorer, and user-data inventory tracker** built purely on the Python standard library (zero external dependencies, zero cloud calls).
 
 > For the complete walkthrough—including Web UI screenshots/workflows, every CLI flag, all 19 cleanable targets, safety guardrails, UAC elevation flow, and troubleshooting—read the **[Comprehensive User Guide](GUIDE.md)**.
 
@@ -14,7 +14,8 @@ A **100% offline Windows storage cleaner, Recycle-Bin-safe duplicate finder and 
 - **Strict Lock-Skipping & Read-Only Retry:** Automatically clears `FILE_ATTRIBUTE_READONLY` (`WinError 5`) once, skips `FILE_ATTRIBUTE_SYSTEM` markers in `%TEMP%`, and safely skips open/locked files (`WinError 32`) with helpful hints (e.g., *"Close Chrome and re-run to reclaim..."*) without killing processes or Windows services.
 - **Optional Least-Privilege UAC Mode:** The dashboard runs as a standard user; Admin-only Tier 2 Windows caches run in a short-lived elevated worker validated strictly against compiled-in Target IDs.
 - **Tidy: Duplicates & Folder Sorting (`tidy`) — never deletes:** Finds byte-identical copies of files in a folder (Downloads, Desktop, Documents or any folder you pick) inside it *and* across your other folders, using size → 8 KB head/tail sample → full SHA-256 with a cache, so repeat scans only re-read changed files. Duplicates go to the **Recycle Bin**, loose files are sorted into `Documents`, `Images`, `Installers`, `Archives`, `Media` and `Code & Data`, and every run is journaled so any of the last 10 can be **undone** — even after the Recycle Bin is emptied, by re-creating the file from the verified copy you kept. A test fails the build if Tidy's code ever reaches for a delete API.
-- **Strictly Read-Only Explorer (`audit`):** Inspects `Downloads` (old installers/archives and largest files) and validated developer build folders (`target/` with sibling `Cargo.toml`, `node_modules/` with `package.json`, `.venv` with `pyvenv.cfg`, `__pycache__`, `.NET` `bin`/`obj`) with one-click Reveal in File Explorer.
+- **Explorer (`audit`):** Lists `Downloads` (old installers/archives and largest files, read-only) and validated developer build folders (`target/` with sibling `Cargo.toml`, `node_modules/` with `package.json`, `.venv` with `pyvenv.cfg`, `__pycache__`, `.NET` `bin`/`obj`) with **Last used** and one-click Reveal in File Explorer. Build folders you tick go to the **Recycle Bin** (never deleted), skipping any whose project was used in the last 14 days, and can be undone.
+- **More developer caches:** Yarn, pnpm, Gradle, Maven, NuGet, Go and conda join pip, uv, Cargo and npm. pnpm and conda are cleaned with their own commands so hard-linked projects and environments never break.
 - **Prompted First-Run Machine Sweep (`inventory`):** Opt-in baseline scan of user-saved data (`Images`, `Audio`, `Video`, `Documents`, `Archives`, `.env` locations) across fixed drives while excluding `Windows`, `Program Files`, `AppData`, dev internals, and OneDrive cloud placeholders.
 
 ---

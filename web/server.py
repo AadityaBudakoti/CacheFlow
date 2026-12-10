@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from core.build_folders import DEFAULT_IDLE_DAYS
 from core.cache_jobs import CacheJobs, JobBusy
 from core.cleaner import execute_cleanup
 from core.config import DEFAULT_AGE_HOURS
@@ -157,6 +158,17 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                     job = tidy.start_apply(plan_id, decisions)
                 elif path == "/api/tidy/undo":
                     job = tidy.start_undo(int(body.get("run_id", 0)))
+                elif path == "/api/tidy/recycle-builds":
+                    # Explorer: build folders to the Recycle Bin. Paths are checked again
+                    # server-side (core.build_folders); this only passes them along.
+                    paths = body.get("paths")
+                    if not isinstance(paths, list) or not all(isinstance(p, str) for p in paths) or len(paths) > 500:
+                        raise DecisionError("Choose up to 500 build folders.")
+                    try:
+                        idle_days = max(0, min(3650, int(body.get("idle_days", DEFAULT_IDLE_DAYS))))
+                    except (TypeError, ValueError):
+                        idle_days = DEFAULT_IDLE_DAYS
+                    job = tidy.start_recycle_builds(paths, idle_days)
                 elif path == "/api/tidy/recover":
                     action = body.get("action")
                     if action not in ("finish", "rollback"):

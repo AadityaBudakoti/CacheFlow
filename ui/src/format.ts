@@ -11,28 +11,6 @@ export function formatBytes(bytes: number | null | undefined): string {
   return "0 B";
 }
 
-const INTL_UNIT = { B: "byte", KB: "kilobyte", MB: "megabyte", GB: "gigabyte", TB: "terabyte" } as const;
-
-/** Value + Intl options for StatCard so a byte count animates in a sensible unit. */
-export function bytesForStat(bytes: number): { value: number; format: Intl.NumberFormatOptions } {
-  let v = Math.max(0, bytes || 0);
-  let i = 0;
-  while (v >= 1024 && i < UNITS.length - 1) {
-    v /= 1024;
-    i++;
-  }
-  const unit = UNITS[i] ?? "B";
-  return {
-    value: v,
-    format: {
-      style: "unit",
-      unit: INTL_UNIT[unit],
-      unitDisplay: "short",
-      maximumFractionDigits: unit === "B" ? 0 : v >= 100 ? 0 : v >= 10 ? 1 : 2,
-    },
-  };
-}
-
 const nf = new Intl.NumberFormat();
 export const formatCount = (n: number | null | undefined) => nf.format(Math.max(0, Number(n) || 0));
 

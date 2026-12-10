@@ -1,6 +1,6 @@
 # CacheFlow (`sweep`) — Comprehensive User Guide
 
-Welcome to **CacheFlow** (`sweep`), a completely offline Windows storage cleaner, read-only project bloat explorer, and personal data baseline tracker built exclusively with Python's standard library.
+Welcome to **CacheFlow** (`sweep`), a completely offline Windows storage cleaner, project build-folder explorer, and personal data baseline tracker built exclusively with Python's standard library.
 
 ---
 
@@ -13,7 +13,7 @@ Welcome to **CacheFlow** (`sweep`), a completely offline Windows storage cleaner
 5. [Safety Guardrails & What Is Never Touched](#5-safety-guardrails--what-is-never-touched)
 6. [Optional Elevated Mode (UAC Deep Clean)](#6-optional-elevated-mode-uac-deep-clean)
 7. [First-Run User-Data Machine Sweep & `.env` Privacy](#7-first-run-user-data-machine-sweep--env-privacy)
-8. [Read-Only Explorer (`Downloads` & Build Artifacts)](#8-read-only-explorer-downloads--build-artifacts)
+8. [Explorer (`Downloads` & Build Folders)](#8-explorer-downloads--build-folders)
 9. [Freed Space Audit Log & Local Storage Files](#9-freed-space-audit-log--local-storage-files)
 10. [Local Web Server Security Model](#10-local-web-server-security-model)
 11. [Troubleshooting & FAQ](#11-troubleshooting--faq)
@@ -87,9 +87,10 @@ Running `sweep` (with no arguments) or `sweep ui`:
    - **Apply…** confirms, then shows live progress. **Undo** is on the result card and on each of the last 10 runs under **Recent runs**; expand a run to see what happened to every file.
    - If CacheFlow was closed mid-run, a banner offers **Finish** or **Put back**. See [section 12](#12-tidy-duplicates--folder-sorting).
 
-4. **Explorer** (read-only)
-   - Loads when first opened. Nothing here can be deleted from CacheFlow.
-   - **Project build folders** with totals per kind and a size bar; **Downloads** switches between **Old installers** (set **Older than** in days) and **Largest**.
+4. **Explorer**
+   - Loads when first opened. Nothing here is deleted for good.
+   - **Project build folders** with totals per kind, a size bar and **Last used**. Tick the ones you're done with and choose **Move to Recycle Bin**; **Only if unused for** (default 14 days) greys out folders whose project you've touched recently. Progress shows live, and the result card has **Undo** and the reason for anything left alone. See [section 8](#8-explorer-downloads--build-folders).
+   - **Downloads** switches between **Old installers** (set **Older than** in days) and **Largest**. These are only listed.
    - **Show** opens the item in Windows File Explorer (`explorer.exe /select,...`).
 
 5. **Inventory**
@@ -214,6 +215,16 @@ While the dashboard is open, use its Tidy tab instead (the CLI refuses so two pr
 | `uv_cache` | Python uv Cache | `UV_CACHE_DIR` | `%LOCALAPPDATA%\uv\cache` |
 | `cargo_cache` | Rust Cargo Registry Cache | `CARGO_HOME` (`\registry\cache`) | `%USERPROFILE%\.cargo\registry\cache` |
 | `npm_cache` | Node npm Cache | `NPM_CONFIG_CACHE` | `%LOCALAPPDATA%\npm-cache`, `%APPDATA%\npm-cache` |
+| `yarn_cache` | Yarn Cache | `YARN_CACHE_FOLDER` | `%LOCALAPPDATA%\Yarn\Cache`, `%LOCALAPPDATA%\Yarn\Berry\cache` |
+| `pnpm_store` | pnpm Store (unused packages) *(cleaned with `pnpm store prune`)* | `NPM_CONFIG_STORE_DIR` | `%LOCALAPPDATA%\pnpm\store`, `<each fixed drive>\.pnpm-store` |
+| `gradle_cache` | Gradle Caches | `GRADLE_USER_HOME` (`\caches`) | `%USERPROFILE%\.gradle\caches` |
+| `maven_repo` | Maven Local Repository | — | `%USERPROFILE%\.m2\repository` (also holds anything you `mvn install`ed yourself) |
+| `nuget_cache` | NuGet Package Caches | `NUGET_PACKAGES` | `%USERPROFILE%\.nuget\packages`, `%LOCALAPPDATA%\NuGet\v3-cache`, `plugins-cache` |
+| `go_mod_cache` | Go Module Cache | `GOMODCACHE`, then `GOPATH` | `%USERPROFILE%\go\pkg\mod` |
+| `go_build_cache` | Go Build Cache | `GOCACHE` | `%LOCALAPPDATA%\go-build` |
+| `conda_pkgs` | Conda Package Cache (unused) *(cleaned with `conda clean --all`)* | `CONDA_PKGS_DIRS` | `pkgs` of Miniconda/Anaconda/Miniforge/Mambaforge, `%USERPROFILE%\.conda\pkgs` |
+
+pnpm and conda hard-link files from their stores into your projects and environments, so deleting store files by hand could break them. For these two, CacheFlow only counts files that nothing else links to, and cleans by running the tool's own command (stopped after 15 minutes). If the tool isn't installed, the target shows as not found and is left alone.
 
 ---
 
@@ -260,9 +271,9 @@ When you run CacheFlow for the first time (no baseline exists yet), the UI shows
 
 ---
 
-## 8. Read-Only Explorer (`Downloads` & Build Artifacts)
+## 8. Explorer (`Downloads` & Build Folders)
 
-Both `sweep audit` and the **Read-Only Explorer** tab are strictly read-only:
+`sweep audit` is read-only. In the **Explorer** tab, `Downloads` is read-only too; project build folders can be moved to the Recycle Bin:
 
 - **Downloads Triage:** Lists stale installers/archives (`.exe`, `.msi`, `.msix`, `.iso`, `.zip`, `.7z`, `.rar`, `.tar`, `.gz`, `.xz`) older than `--stale-days` (default `30`), plus the top 25 largest files in `Downloads`.
 - **Validated Project Build Aggregation:** Aggregating at the folder root keeps huge build caches fast to inspect while verifying sibling marker files so unrelated user folders aren't mislabeled:
@@ -271,6 +282,12 @@ Both `sweep audit` and the **Read-Only Explorer** tab are strictly read-only:
   - `.venv/` or `venv/` -> flagged **only** when `pyvenv.cfg` exists inside it
   - `bin/` and `obj/` -> flagged **only** when a sibling `.csproj`, `.fsproj`, or `.vbproj` exists
   - `__pycache__/` and `.pytest_cache/`
+- **Moving build folders to the Recycle Bin:** Tick folders and choose **Move to Recycle Bin**. Just before each one moves, CacheFlow checks it again and leaves it alone if:
+  - its project (the build folder or the project's own top-level files) was used within **Only if unused for** days (default `14`);
+  - it's no longer the same folder you picked, no longer next to its project file, a link to somewhere else, or outside your user folder;
+  - a program has it open, or it's too big for the Recycle Bin (Windows would otherwise delete it for good).
+
+  Every move is journaled like a Tidy run, so it's listed under **Recent runs** on the Tidy tab and can be **undone** while the folder is still in the Recycle Bin. If you've emptied the bin since, run the project's install or build command (`npm install`, `cargo build`, `pip install -r requirements.txt`, `dotnet build`) to make it again.
 
 ---
 

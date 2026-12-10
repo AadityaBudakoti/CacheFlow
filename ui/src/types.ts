@@ -109,6 +109,8 @@ export interface BuildArtifact {
   size_bytes: number;
   file_count: number;
   modified_ts: number;
+  /** Newest change in the build folder or its project's own files (unix seconds). */
+  last_used_ts?: number;
 }
 
 export interface AuditReport {

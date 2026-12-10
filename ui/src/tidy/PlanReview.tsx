@@ -4,8 +4,8 @@ import { AnimatePresence, motion } from "motion/react";
 import { useTidy } from "./store";
 import type { TidyGroup, TidyMove, TidyPlan } from "./types";
 import { CATEGORIES, categoryMeta } from "./categories";
-import { bytesForStat, formatBytes, formatCount, formatDate, plural, splitPath } from "../format";
-import { Badge, Empty, PathCell, RevealButton, Section } from "../components/ui";
+import { formatBytes, formatCount, formatDate, plural, splitPath } from "../format";
+import { Badge, BytesStat, Empty, PathCell, RevealButton, Section } from "../components/ui";
 import { IconArrowRight, IconCheck, IconChevron, IconCopies, IconSort, IconTrash, IconWarning } from "../components/icons";
 import { useStore } from "../store";
 
@@ -19,14 +19,13 @@ function folderName(target: string) {
 export function PlanReview({ plan }: { plan: TidyPlan }) {
   const t = useTidy();
   const v = t.view;
-  const back = bytesForStat(v.recycleBytes);
   const where = folderName(plan.target);
   const nothing = plan.groups.length === 0 && plan.moves.length === 0;
 
   return (
     <div className="cf-stack">
       <div className="cf-stats cf-stats--3">
-        <StatCard glass label="Space you'll get back" value={back.value} format={back.format} />
+        <BytesStat label="Space you'll get back" bytes={v.recycleBytes} />
         <StatCard glass label="Duplicate copies to recycle" value={v.recycleCount} format={{ maximumFractionDigits: 0 }} />
         <StatCard glass label="Loose files to sort" value={v.movesActive.length} format={{ maximumFractionDigits: 0 }} />
       </div>

@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react";
 import { Button, NumberField, Reveal, SegmentedControl, Stagger } from "@lib/react";
 import { useStore } from "../store";
-import type { BuildArtifact, DownloadItem } from "../types";
+import type { DownloadItem } from "../types";
+import { BuildFolders } from "./BuildFolders";
 import { formatBytes, formatCount, plural } from "../format";
 import { Badge, Bytes, Empty, ErrorNote, PathCell, RevealButton, Section, Skeleton } from "../components/ui";
 import { IconFolder, IconRefresh, IconShield } from "../components/icons";
@@ -24,8 +25,8 @@ export function ExplorerTab() {
       <div className="cf-note" role="note">
         <IconShield size={18} />
         <p>
-          <strong>Look, don't touch.</strong> Nothing on this page is ever deleted by CacheFlow. Use <em>Show</em> to open
-          a folder in File Explorer and decide for yourself.
+          <strong>Nothing here is deleted for good.</strong> Build folders you tick go to the Recycle Bin, and you can undo it.
+          Downloads are only listed: use <em>Show</em> to open them in File Explorer and decide for yourself.
         </p>
       </div>
 
@@ -70,7 +71,7 @@ export function ExplorerTab() {
             ))}
           </div>
         )}
-        {a && (a.build_artifacts.length ? <BuildTable items={a.build_artifacts} onReveal={s.reveal} /> : <Empty title="No build folders found" icon={<IconFolder size={28} />}>Nothing that matches a known project layout.</Empty>)}
+        {a && (a.build_artifacts.length ? <BuildFolders items={a.build_artifacts} onReveal={s.reveal} /> : <Empty title="No build folders found" icon={<IconFolder size={28} />}>Nothing that matches a known project layout.</Empty>)}
       </Section>
 
       <Section
@@ -126,48 +127,6 @@ export function ExplorerTab() {
             <Empty title="Downloads is empty" />
           ))}
       </Section>
-    </div>
-  );
-}
-
-function BuildTable({ items, onReveal }: { items: BuildArtifact[]; onReveal: (p: string) => void }) {
-  const max = Math.max(1, ...items.map((i) => i.size_bytes));
-  return (
-    <div className="cf-table-wrap">
-      <table className="cf-table">
-        <caption className="lk-sr-only">Build and dependency folders, largest first</caption>
-        <thead>
-          <tr>
-            <th scope="col">Project</th>
-            <th scope="col">Kind</th>
-            <th scope="col" className="cf-num-col">Size</th>
-            <th scope="col"><span className="lk-sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          <Stagger step={35} max={350}>
-          {items.map((i) => (
-            <Reveal as="tr" key={i.path} appear y={6} duration={380}>
-              <td>
-                <PathCell path={i.path} name={i.project_name} detail={`${formatCount(i.file_count)} files`} />
-              </td>
-              <td>
-                <Badge tone="gray">{i.kind}</Badge>
-              </td>
-              <td className="cf-num-col">
-                <Bytes value={i.size_bytes} />
-                <span className="cf-bar" aria-hidden="true">
-                  <span style={{ width: `${(i.size_bytes / max) * 100}%` }} />
-                </span>
-              </td>
-              <td className="cf-action-col">
-                <RevealButton path={i.path} onReveal={onReveal} label={`${i.project_name} ${i.kind}`} />
-              </td>
-            </Reveal>
-          ))}
-          </Stagger>
-        </tbody>
-      </table>
     </div>
   );
 }

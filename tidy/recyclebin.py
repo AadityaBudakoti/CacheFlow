@@ -80,7 +80,14 @@ def _same_path(a: str, b: str) -> bool:
     return os.path.normcase(os.path.abspath(to_display_path(a))) == os.path.normcase(os.path.abspath(to_display_path(b)))
 
 
-def _scan_bin_dir(folder: Path, original: str, size: int, deleted_after: float) -> BinEntry | None:
+def _scan_bin_dir(
+    folder: Path, original: str, size: int | None, deleted_after: float, want_dir: bool = False
+) -> BinEntry | None:
+    """Find the newest bin entry for `original` deleted after `deleted_after`.
+
+    Files match on size too. Folders (`want_dir`) don't: the size Windows records for a
+    folder needn't equal the one CacheFlow measured, and path plus time is specific enough.
+    """
     best: BinEntry | None = None
     try:
         names = os.listdir(folder)
@@ -98,10 +105,10 @@ def _scan_bin_dir(folder: Path, original: str, size: int, deleted_after: float) 
         if not parsed:
             continue
         orig, isize, when = parsed
-        if isize != size or when < deleted_after or not _same_path(orig, original):
+        if (size is not None and isize != size) or when < deleted_after or not _same_path(orig, original):
             continue
         rpath = folder / ("$R" + name[2:])
-        if not rpath.is_file():
+        if not (rpath.is_dir() if want_dir else rpath.is_file()):
             continue
         entry = BinEntry(ipath, rpath, orig, isize, when)
         if best is None or entry.deleted_at > best.deleted_at:
@@ -112,7 +119,7 @@ def _scan_bin_dir(folder: Path, original: str, size: int, deleted_after: float) 
 def forget_index_file(entry: BinEntry) -> None:
     """Remove the `$I` record of an entry Tidy just restored. Refuses anything else."""
     p = entry.index_path
-    if not p.name.startswith("$I") or entry.data_path.exists():
+    if not p.name.startswith("$I") or os.path.lexists(entry.data_path):
         raise ValueError(f"Refusing to remove {p}: not a spent Recycle Bin index file")
     try:
         os.remove(to_long_path(p))
@@ -126,6 +133,7 @@ class RecycleBin(Protocol):
     def preflight(self, path: str, size: int) -> str | None: ...
     def recycle(self, path: str) -> None: ...
     def find(self, original: str, size: int, deleted_after: float) -> BinEntry | None: ...
+    def find_dir(self, original: str, deleted_after: float) -> BinEntry | None: ...
     def restore(self, entry: BinEntry, dest: Path) -> None: ...
 
 
@@ -144,13 +152,16 @@ class FolderRecycleBin:
     def recycle(self, path: str) -> None:
         st = os.stat(path)
         token = os.urandom(3).hex().upper()
-        ext = os.path.splitext(path)[1]
+        ext = "" if os.path.isdir(path) else os.path.splitext(path)[1]
         rpath = self.folder / f"$R{token}{ext}"
         move_no_replace(path, rpath)
         (self.folder / f"$I{token}{ext}").write_bytes(build_index(os.path.abspath(path), st.st_size, time.time()))
 
     def find(self, original: str, size: int, deleted_after: float) -> BinEntry | None:
         return _scan_bin_dir(self.folder, original, size, deleted_after)
+
+    def find_dir(self, original: str, deleted_after: float) -> BinEntry | None:
+        return _scan_bin_dir(self.folder, original, None, deleted_after, want_dir=True)
 
     def restore(self, entry: BinEntry, dest: Path) -> None:
         dest.parent.mkdir(parents=True, exist_ok=True)
@@ -262,10 +273,16 @@ class WindowsRecycleBin:  # pragma: no cover - exercised on Windows CI only
             return []
 
     def find(self, original: str, size: int, deleted_after: float) -> BinEntry | None:
+        return self._find(original, size, deleted_after, want_dir=False)
+
+    def find_dir(self, original: str, deleted_after: float) -> BinEntry | None:
+        return self._find(original, None, deleted_after, want_dir=True)
+
+    def _find(self, original: str, size: int | None, deleted_after: float, want_dir: bool) -> BinEntry | None:
         drive = os.path.splitdrive(to_display_path(original))[0]
         best: BinEntry | None = None
         for d in self._bin_dirs(drive):
-            e = _scan_bin_dir(d, original, size, deleted_after)
+            e = _scan_bin_dir(d, original, size, deleted_after, want_dir)
             if e and (best is None or e.deleted_at > best.deleted_at):
                 best = e
         return best

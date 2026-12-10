@@ -9,7 +9,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-from tidy.executor import ApplyProgress, DecisionError, apply_plan, recover_run, undo_run
+from tidy.executor import ApplyProgress, DecisionError, apply_plan, recover_run, recycle_build_folders, undo_run
 from tidy.folders import preset_folders, reference_roots, refusal_reason
 from tidy.journal import MAX_UNDO_RUNS, TidyStore
 from tidy.model import Plan
@@ -75,7 +75,7 @@ class TidyService:
                         self._job.update(status="error", error=f"Something went wrong: {exc}")
                     return
                 with self._lock:
-                    if status == "done" and self._cancel.is_set() and kind == "apply":
+                    if status == "done" and self._cancel.is_set() and kind in ("apply", "recycle_builds"):
                         status = "cancelled"
                     self._job.update(status=status, result=result)
 
@@ -139,6 +139,19 @@ class TidyService:
 
         return self._start("undo", run, run_id=run_id)
 
+    def start_recycle_builds(self, paths: list[str], idle_days: int) -> dict[str, Any]:
+        """Explorer: send build folders to the Recycle Bin as one undoable run."""
+        if not paths:
+            raise DecisionError("Choose at least one build folder.")
+        prog = ApplyProgress()
+        self._apply_prog = prog
+
+        def run() -> dict[str, Any]:
+            run_id = recycle_build_folders(paths, self.store, self.bin, idle_days, None, prog, self._cancel)
+            return {"run_id": run_id, "run": self.run_detail(run_id)}
+
+        return self._start("recycle_builds", run, count=len(paths))
+
     def start_recover(self, run_id: int, action: str) -> dict[str, Any]:
         prog = ApplyProgress()
         self._apply_prog = prog
@@ -159,7 +172,7 @@ class TidyService:
             job = dict(self._job)
         if job.get("kind") == "scan" and self._scan_state is not None:
             job["progress"] = self._scan_state.snapshot()
-        elif job.get("kind") in ("apply", "undo", "recover") and self._apply_prog is not None:
+        elif job.get("kind") in ("apply", "undo", "recover", "recycle_builds") and self._apply_prog is not None:
             job["progress"] = self._apply_prog.snapshot()
         return job
 

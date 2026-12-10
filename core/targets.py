@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from core.config import TargetDefinition
+from core.win_shell import get_fixed_drives
 
 
 def _dedupe_existing_or_known(paths: list[Path]) -> tuple[Path, ...]:
@@ -83,6 +84,43 @@ def resolve_targets(env: Mapping[str, str] | None = None) -> list[TargetDefiniti
         [Path(npm_cache_env)]
         if npm_cache_env
         else [local_app_data / "npm-cache", roaming_app_data / "npm-cache"]
+    )
+
+    # ---- More developer caches -------------------------------------------------------
+    gradle_home = Path(environ.get("GRADLE_USER_HOME") or (user_profile / ".gradle"))
+    nuget_packages = Path(environ.get("NUGET_PACKAGES") or (user_profile / ".nuget" / "packages"))
+    yarn_env = environ.get("YARN_CACHE_FOLDER", "").strip()
+    yarn_paths = (
+        [Path(yarn_env)]
+        if yarn_env
+        else [local_app_data / "Yarn" / "Cache", local_app_data / "Yarn" / "Berry" / "cache"]
+    )
+    gopath_first = (environ.get("GOPATH", "").split(os.pathsep)[0] or "").strip()
+    go_mod_cache = Path(
+        environ.get("GOMODCACHE") or (Path(gopath_first) if gopath_first else user_profile / "go") / "pkg" / "mod"
+    )
+    go_build_cache = Path(environ.get("GOCACHE") or (local_app_data / "go-build"))
+
+    pnpm_env = (environ.get("npm_config_store_dir") or environ.get("NPM_CONFIG_STORE_DIR") or "").strip()
+    # pnpm's default store is %LOCALAPPDATA%\pnpm\store, but projects on another drive
+    # get <drive>:\.pnpm-store so hard links can work.
+    pnpm_paths = (
+        [Path(pnpm_env)]
+        if pnpm_env
+        else [local_app_data / "pnpm" / "store"] + [d / ".pnpm-store" for d in get_fixed_drives()]
+    )
+
+    conda_env = (environ.get("CONDA_PKGS_DIRS") or "").strip()
+    conda_roots = [user_profile / d for d in ("miniconda3", "anaconda3", "miniforge3", "mambaforge")]
+    conda_pkgs = (
+        [Path(p.strip()) for p in conda_env.split(",") if p.strip()]
+        if conda_env
+        else [r / "pkgs" for r in conda_roots] + [user_profile / ".conda" / "pkgs"]
+    )
+    # conda is often not on PATH on Windows (only inside Anaconda Prompt), so also look
+    # in the installs the pkgs folders belong to.
+    conda_exes = tuple(
+        c for r in conda_roots for c in (r / "Scripts" / "conda.exe", r / "condabin" / "conda.bat")
     )
 
     targets: list[TargetDefinition] = [
@@ -338,6 +376,84 @@ def resolve_targets(env: Mapping[str, str] | None = None) -> list[TargetDefiniti
             requires_admin=False,
             respect_age_filter=False,
             default_selected=False,
+        ),
+        TargetDefinition(
+            id="yarn_cache",
+            name="Yarn Cache",
+            tier=4,
+            description="Yarn package cache, Classic and Berry (YARN_CACHE_FOLDER or default). Projects re-download on next install.",
+            kind="directory",
+            paths=_dedupe_existing_or_known(yarn_paths),
+        ),
+        TargetDefinition(
+            id="pnpm_store",
+            name="pnpm Store (unused packages)",
+            tier=4,
+            description="Packages no project links to any more. Cleaned with pnpm's own “pnpm store prune”, so projects keep working.",
+            kind="tool_prune",
+            paths=_dedupe_existing_or_known(pnpm_paths),
+            tool="pnpm",
+            tool_args=("store", "prune"),
+            tool_per_path=True,
+        ),
+        TargetDefinition(
+            id="gradle_cache",
+            name="Gradle Caches",
+            tier=4,
+            description="Downloaded dependencies and build caches in GRADLE_USER_HOME\\caches. Gradle re-downloads what it needs.",
+            kind="directory",
+            paths=(gradle_home / "caches",),
+            app_label="Gradle daemons or your Java IDE",
+            process_names=("java.exe", "javaw.exe", "studio64.exe", "idea64.exe"),
+        ),
+        TargetDefinition(
+            id="maven_repo",
+            name="Maven Local Repository",
+            tier=4,
+            description="Downloaded artifacts in .m2\\repository. Anything you installed yourself with “mvn install” is here too and needs rebuilding.",
+            kind="directory",
+            paths=(user_profile / ".m2" / "repository",),
+            app_label="your Java IDE",
+            process_names=("idea64.exe", "eclipse.exe", "java.exe"),
+        ),
+        TargetDefinition(
+            id="nuget_cache",
+            name="NuGet Package Caches",
+            tier=4,
+            description="Global NuGet packages plus HTTP and plugin caches (same as “dotnet nuget locals all --clear”).",
+            kind="directory",
+            paths=_dedupe_existing_or_known(
+                [nuget_packages, local_app_data / "NuGet" / "v3-cache", local_app_data / "NuGet" / "plugins-cache"]
+            ),
+            app_label="Visual Studio or dotnet",
+            process_names=("devenv.exe", "dotnet.exe", "msbuild.exe"),
+        ),
+        TargetDefinition(
+            id="go_mod_cache",
+            name="Go Module Cache",
+            tier=4,
+            description="Downloaded Go modules in GOMODCACHE (same as “go clean -modcache”). Re-downloaded on next build.",
+            kind="directory",
+            paths=(go_mod_cache,),
+        ),
+        TargetDefinition(
+            id="go_build_cache",
+            name="Go Build Cache",
+            tier=4,
+            description="Compiled build outputs in GOCACHE (same as “go clean -cache”). The next build is slower once.",
+            kind="directory",
+            paths=(go_build_cache,),
+        ),
+        TargetDefinition(
+            id="conda_pkgs",
+            name="Conda Package Cache (unused)",
+            tier=4,
+            description="Downloaded package archives and packages no environment uses. Cleaned with “conda clean --all --yes”, so environments keep working.",
+            kind="tool_prune",
+            paths=_dedupe_existing_or_known(conda_pkgs),
+            tool="conda",
+            tool_args=("clean", "--all", "--yes"),
+            tool_candidates=conda_exes,
         ),
     ]
     return targets
