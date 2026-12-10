@@ -2,14 +2,13 @@
 
 from __future__ import annotations
 
+import http.client
 import json
 import os
 import shutil
 import threading
 import time
 import unittest
-import urllib.error
-import urllib.request
 from pathlib import Path
 from typing import Any
 from unittest import mock
@@ -170,7 +169,6 @@ class CacheJobsHttpTests(unittest.TestCase):
         storage = SweepStorage(data_dir=BASE / "data")
         self.httpd, self.ctx = create_server(storage=storage, script_path=Path("sweep.py"), port=0)
         threading.Thread(target=self.httpd.serve_forever, daemon=True).start()
-        self.base = f"http://127.0.0.1:{self.ctx.port}"
 
     def tearDown(self) -> None:
         self.httpd.shutdown()
@@ -179,20 +177,23 @@ class CacheJobsHttpTests(unittest.TestCase):
         shutil.rmtree(BASE, ignore_errors=True)
 
     def call(self, path: str, body: dict[str, Any] | None = None, token: bool = True) -> tuple[int, dict[str, Any]]:
+        # http.client, not urllib: these tests fake SystemRoot, and on Windows urllib
+        # builds an SSL context (even for http://) that needs the real one.
         headers = {"Content-Type": "application/json"}
         if token:
             headers["X-Sweep-Token"] = self.ctx.token
-        req = urllib.request.Request(
-            self.base + path,
-            data=json.dumps(body).encode() if body is not None else None,
-            method="POST" if body is not None else "GET",
-            headers=headers,
-        )
+        conn = http.client.HTTPConnection("127.0.0.1", self.ctx.port, timeout=10)
         try:
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                return resp.status, json.loads(resp.read())
-        except urllib.error.HTTPError as err:
-            return err.code, json.loads(err.read())
+            conn.request(
+                "POST" if body is not None else "GET",
+                path,
+                body=json.dumps(body).encode() if body is not None else None,
+                headers=headers,
+            )
+            resp = conn.getresponse()
+            return resp.status, json.loads(resp.read())
+        finally:
+            conn.close()
 
     def poll(self) -> dict[str, Any]:
         for _ in range(400):
