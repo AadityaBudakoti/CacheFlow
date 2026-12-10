@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import type { Tone } from "@lib/core";
-import { Button, cx } from "@lib/react";
+import { AnimatedNumber, Button, cx, Sparkline } from "@lib/react";
 import { formatBytes, splitPath } from "../format";
 import { IconReveal, IconWarning } from "./icons";
 
@@ -129,6 +129,33 @@ export function Skeleton({ lines = 3 }: { lines?: number }) {
       {Array.from({ length: lines }, (_, i) => (
         <span key={i} style={{ width: `${92 - i * 14}%` }} />
       ))}
+    </div>
+  );
+}
+
+/**
+ * Stat card for byte counts. Uses the library's stat styling, but interpolates raw bytes
+ * and formats every frame, so a count that crosses MB → GB reads correctly the whole way
+ * (StatCard counts in one fixed unit).
+ */
+export function BytesStat({
+  label,
+  bytes,
+  trend,
+  trendLabels,
+}: {
+  label: ReactNode;
+  bytes: number | null;
+  trend?: number[];
+  trendLabels?: string[];
+}) {
+  return (
+    <div className="lk-stat lk-glass">
+      <p className="lk-stat__label">{label}</p>
+      <p className="lk-stat__value">{bytes === null ? "—" : <AnimatedNumber value={bytes} format={formatBytes} animateOnMount />}</p>
+      {trend && trend.length > 1 && (
+        <Sparkline className="lk-stat__spark" data={trend} labels={trendLabels} height={56} interactive tone="blue" formatValue={(v) => formatBytes(v)} />
+      )}
     </div>
   );
 }

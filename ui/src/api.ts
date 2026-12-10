@@ -1,4 +1,4 @@
-import type { AuditReport, CleanReport, History, Inventory, ScanReport, SweepStatus } from "./types";
+import type { AuditReport, CacheJob, CleanReport, History, Inventory, ScanReport, SweepStatus } from "./types";
 import type { Decisions, TidyJob, TidyRunDetail, TidyState } from "./tidy/types";
 
 const TOKEN =
@@ -18,6 +18,13 @@ export interface Api {
   history(): Promise<History>;
   /** acknowledgeTidyUndo: the user saw that emptying the Recycle Bin affects Tidy's undo. */
   clean(targetIds: string[], cutoffHours: number, acknowledgeTidyUndo?: boolean): Promise<{ report: CleanReport; history: History }>;
+  /** Background scan with live progress; replaces a scan that's still running. */
+  scanStart(cutoffHours: number): Promise<{ job: CacheJob }>;
+  scanCancel(): Promise<void>;
+  /** Background cleanup with live progress. Same validation and Tidy guard as clean(). */
+  cleanStart(targetIds: string[], cutoffHours: number, acknowledgeTidyUndo?: boolean): Promise<{ job: CacheJob }>;
+  /** Current scan/clean job. `since` skips finished targets already received. */
+  job(since: number): Promise<{ job: CacheJob }>;
   reveal(path: string): Promise<void>;
   startSweep(): Promise<{ started: boolean; message: string; sweep_status: SweepStatus }>;
   cancelSweep(): Promise<void>;
@@ -70,6 +77,13 @@ export const httpApi: Api = {
   history: () => request("/api/history"),
   clean: (target_ids, cutoff_hours, acknowledge_tidy_undo = false) =>
     post("/api/clean", { target_ids, cutoff_hours, acknowledge_tidy_undo }),
+  scanStart: (cutoff_hours) => post("/api/scan/start", { cutoff_hours }),
+  scanCancel: async () => {
+    await post("/api/scan/cancel");
+  },
+  cleanStart: (target_ids, cutoff_hours, acknowledge_tidy_undo = false) =>
+    post("/api/clean/start", { target_ids, cutoff_hours, acknowledge_tidy_undo }),
+  job: (since) => request(`/api/job?since=${encodeURIComponent(since)}`),
   reveal: async (path) => {
     await post("/api/reveal", { path });
   },

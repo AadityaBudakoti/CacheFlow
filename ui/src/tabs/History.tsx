@@ -1,8 +1,8 @@
 import { Fragment, useMemo, useState } from "react";
 import { BarChart, Button, StatCard } from "@lib/react";
 import { useStore } from "../store";
-import { bytesForStat, formatBytes, formatCount, formatDate, formatHours } from "../format";
-import { Badge, Bytes, Empty, ErrorNote, Section, Skeleton } from "../components/ui";
+import { formatBytes, formatCount, formatDate, formatHours, TIER_TITLES, TIER_TONE } from "../format";
+import { Badge, Bytes, BytesStat, Empty, ErrorNote, Section, Skeleton } from "../components/ui";
 import { IconChevron } from "../components/icons";
 import { axisMB } from "../format";
 
@@ -11,10 +11,14 @@ export function HistoryTab() {
   const h = s.history.data;
   const [open, setOpen] = useState<number | null>(null);
 
-  const chart = useMemo(() => (h?.runs ?? []).slice(0, 14).reverse(), [h]);
-  const lifetime = bytesForStat(h?.lifetime_freed_bytes ?? 0);
+  // Last 10 runs, oldest on the left; one bar per group that has ever freed anything.
+  const chart = useMemo(() => (h?.runs ?? []).slice(0, 10).reverse(), [h]);
+  const tiers = useMemo(() => {
+    const used = new Set<number>();
+    for (const r of chart) for (const t of r.results) if (t.freed_bytes > 0) used.add(t.tier);
+    return [1, 2, 3, 4].filter((t) => used.has(t));
+  }, [chart]);
   const best = Math.max(0, ...(h?.runs ?? []).map((r) => r.freed_bytes));
-  const bestStat = bytesForStat(best);
 
   if (s.history.error) return <ErrorNote message={s.history.error} />;
   if (!h)
@@ -27,22 +31,23 @@ export function HistoryTab() {
   return (
     <div className="cf-stack">
       <div className="cf-stats cf-stats--3">
-        <StatCard glass label="Freed in total" value={lifetime.value} format={lifetime.format} />
+        <BytesStat label="Freed in total" bytes={h.lifetime_freed_bytes} />
         <StatCard glass label="Cleanups" value={h.total_runs} format={{ maximumFractionDigits: 0 }} />
-        <StatCard glass label="Biggest single cleanup" value={bestStat.value} format={bestStat.format} />
+        <BytesStat label="Biggest single cleanup" bytes={best} />
       </div>
 
-      {chart.length > 0 && (
-        <Section title="Space freed per cleanup" subtitle={`Last ${chart.length} runs, oldest on the left.`}>
+      {chart.length > 0 && tiers.length > 0 && (
+        <Section title="Space freed per cleanup" subtitle={`Last ${chart.length} runs, oldest on the left. Hover or use the arrow keys to see each group.`}>
           <div className="cf-chart">
             <BarChart
-              title="Space freed per cleanup"
+              title="Space freed per cleanup, by group"
+              series={tiers.map((t) => ({ label: TIER_TITLES[t]?.title ?? `Tier ${t}`, tone: TIER_TONE[t] }))}
               data={chart.map((r) => ({
+                id: String(r.id),
                 label: new Date(r.executed_at).toLocaleDateString(undefined, { month: "short", day: "numeric" }),
-                value: r.freed_bytes / 1024 ** 2,
+                values: tiers.map((tier) => r.results.filter((x) => x.tier === tier).reduce((n, x) => n + x.freed_bytes, 0) / 1024 ** 2),
               }))}
-              tone="green"
-              height={220}
+              height={240}
               unit="MB"
               formatValue={(v) => formatBytes(v * 1024 ** 2)}
               formatAxis={axisMB}

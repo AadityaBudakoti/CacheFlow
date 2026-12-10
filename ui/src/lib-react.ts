@@ -14,5 +14,9 @@ export { SegmentedControl } from "../vendor/lib/react/primitives/SegmentedContro
 export { Tooltip, TooltipProvider } from "../vendor/lib/react/primitives/Tooltip";
 export { ToastProvider, useToast } from "../vendor/lib/react/toast/Toast";
 export { StatCard } from "../vendor/lib/react/stat/StatCard";
+export { Sparkline } from "../vendor/lib/react/stat/Sparkline";
 export { BarChart } from "../vendor/lib/react/charts/BarChart";
+export { DonutChart } from "../vendor/lib/react/charts/DonutChart";
+export { AnimatedNumber } from "../vendor/lib/react/motion/AnimatedNumber";
+export { Reveal, Stagger } from "../vendor/lib/react/motion/Reveal";
 export { Tabs, TabList, Tab, TabPanel } from "../vendor/lib/react/tabs/Tabs";

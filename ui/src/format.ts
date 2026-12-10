@@ -73,6 +73,9 @@ export function splitPath(p: string): { dir: string; leaf: string } {
   return i < 0 ? { dir: "", leaf: p } : { dir: p.slice(0, i), leaf: p.slice(i + 1) };
 }
 
+/** One colour per cleanup group, shared by the Overview ring and the History chart. */
+export const TIER_TONE: Record<number, "blue" | "orange" | "purple" | "teal"> = { 1: "blue", 2: "orange", 3: "purple", 4: "teal" };
+
 export const TIER_TITLES: Record<number, { title: string; blurb: string }> = {
   1: { title: "Temp & Trash", blurb: "Safe to clear any time." },
   2: { title: "Windows caches", blurb: "System folders. Windows asks for permission." },
@@ -82,6 +85,7 @@ export const TIER_TITLES: Record<number, { title: string; blurb: string }> = {
 
 /** Chart axis labels for values in MB: switch to GB from 1000 MB so "1000 MB" never shows. */
 export function axisMB(v: number): string {
+  if (v > 0 && v < 1) return `${Math.round(v * 1024)} KB`;
   if (v >= 1000) {
     const gb = v / 1024;
     return `${gb >= 10 ? Math.round(gb) : gb.toFixed(1)} GB`;

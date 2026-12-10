@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from core.config import DEFAULT_AGE_HOURS, TargetDefinition
+from core.progress import Progress
 from core.fs_utils import (
     effective_timestamp,
     is_cloud_placeholder,
@@ -165,8 +166,13 @@ def scan_targets(
     env: Mapping[str, str] | None = None,
     now_ts: float | None = None,
     admin_override: bool | None = None,
+    progress: Progress | None = None,
 ) -> ScanReport:
-    """Perform a non-destructive dry-run scan across all allowlisted targets."""
+    """Perform a non-destructive dry-run scan across all allowlisted targets.
+
+    With `progress`, reports each target as it starts and finishes (and running counts in
+    between) and stops with `core.progress.Cancelled` when its cancel flag is set.
+    """
     cutoff_hours = max(0, int(cutoff_hours))
     now = time.time() if now_ts is None else float(now_ts)
     cutoff_ts = now - (cutoff_hours * 3600.0)
@@ -181,12 +187,24 @@ def scan_targets(
     total_elevation_bytes = 0
     total_elevation_files = 0
 
-    for target in resolve_targets(env=env):
+    targets = resolve_targets(env=env)
+    if progress is not None:
+        progress.set_total(len(targets))
+        progress.set_phase("scanning")
+
+    def _done(r: TargetScanResult) -> None:
+        if progress is not None:
+            progress.finish_target(asdict(r))
+
+    for target in targets:
+        if progress is not None:
+            progress.start_target(target.id, target.name, target.tier)
         if target.kind == "recycle_bin":
             res = _scan_recycle_bin(target)
             results.append(res)
             total_bytes += res.reclaimable_bytes
             total_files += res.reclaimable_files
+            _done(res)
             continue
 
         existing_paths = [to_display_path(p) for p in target.paths if p.exists()]
@@ -206,9 +224,13 @@ def scan_targets(
         if not existing_paths:
             res.status = "missing"
             results.append(res)
+            _done(res)
             continue
 
         for file_path, st, denied_delta in iter_target_files(target):
+            if progress is not None:
+                # Counts lag one file behind; also where a long walk notices a cancel.
+                progress.tick(res.reclaimable_files, res.reclaimable_bytes)
             if denied_delta:
                 res.access_denied_dirs += denied_delta
                 continue
@@ -241,6 +263,7 @@ def scan_targets(
             results.append(res)
             total_elevation_bytes += res.reclaimable_bytes
             total_elevation_files += res.reclaimable_files
+            _done(res)
             continue
         if res.access_denied_dirs > 0 and res.reclaimable_files == 0:
             res.status = "requires_elevation" if target.requires_admin else "partial"
@@ -254,6 +277,7 @@ def scan_targets(
         total_files += res.reclaimable_files
         total_recent_bytes += res.skipped_recent_bytes
         total_recent_files += res.skipped_recent_files
+        _done(res)
 
     return ScanReport(
         cutoff_hours=cutoff_hours,

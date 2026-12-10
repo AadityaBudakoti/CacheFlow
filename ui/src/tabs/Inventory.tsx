@@ -1,5 +1,5 @@
 import { useDeferredValue, useMemo, useState } from "react";
-import { Button, SegmentedControl } from "@lib/react";
+import { AnimatedNumber, Button, Reveal, SegmentedControl, Stagger } from "@lib/react";
 import { useStore } from "../store";
 import type { IndexedPath, InventoryCategory } from "../types";
 import { formatBytes, formatCount, formatDate, plural, timeAgo } from "../format";
@@ -80,8 +80,12 @@ export function InventoryTab() {
                 return (
                   <li key={c.key} className="cf-cat" data-tone={c.tone}>
                     <span className="cf-cat__label">{c.label}</span>
-                    <span className="cf-cat__count">{formatCount(count)}</span>
-                    <span className="cf-cat__size">{formatBytes(size)}</span>
+                    <span className="cf-cat__count">
+                      <AnimatedNumber value={count} format={formatCount} animateOnMount />
+                    </span>
+                    <span className="cf-cat__size">
+                      <AnimatedNumber value={size} format={formatBytes} animateOnMount />
+                    </span>
                     <span className="cf-cat__delta">
                       {isBaseline || !d || (d.count_delta === 0 && d.bytes_delta === 0) ? (
                         isBaseline ? "Baseline" : "No change"
@@ -122,12 +126,23 @@ function SweepProgress() {
       }
     >
       <Meter label="Inventory sweep progress" />
-      <p className="cf-sweep__counts" aria-live="polite">
-        <strong>{formatCount(st.files_scanned)}</strong> files · {formatBytes(st.total_bytes)} ·{" "}
-        {CATS.slice(0, 4)
-          .map((c) => `${c.label} ${formatCount(st.counts[c.key] ?? 0)}`)
-          .join(" · ")}
+      <p className="cf-sweep__counts">
+        <strong>
+          <AnimatedNumber value={st.files_scanned} format={formatCount} stiffness={260} />
+        </strong>{" "}
+        files · <AnimatedNumber value={st.total_bytes} format={formatBytes} stiffness={260} />
       </p>
+      {/* Live tallies per kind. Screen readers get the totals via the line above, not every tick. */}
+      <ul className="cf-sweep__cats" role="list" aria-hidden="true">
+        {CATS.map((c) => (
+          <li key={c.key} data-tone={c.tone}>
+            <span>{c.label}</span>
+            <b>
+              <AnimatedNumber value={st.counts[c.key] ?? 0} format={formatCount} stiffness={260} />
+            </b>
+          </li>
+        ))}
+      </ul>
     </Section>
   );
 }
@@ -186,8 +201,9 @@ function PathLists({ large, env, onReveal }: { large: IndexedPath[]; env: Indexe
               </tr>
             </thead>
             <tbody>
+              <Stagger step={30} max={300}>
               {rows.slice(0, LIST_LIMIT).map((r) => (
-                <tr key={r.path}>
+                <Reveal as="tr" key={r.path} appear y={6} duration={380}>
                   <td>
                     <PathCell path={r.path} />
                   </td>
@@ -198,8 +214,9 @@ function PathLists({ large, env, onReveal }: { large: IndexedPath[]; env: Indexe
                   <td className="cf-action-col">
                     <RevealButton path={r.path} onReveal={onReveal} label={r.path} />
                   </td>
-                </tr>
+                </Reveal>
               ))}
+              </Stagger>
             </tbody>
           </table>
           {rows.length > LIST_LIMIT && (

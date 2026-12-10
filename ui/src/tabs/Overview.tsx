@@ -1,11 +1,11 @@
 import { useMemo } from "react";
-import { BarChart, Button, StatCard } from "@lib/react";
+import { AnimatedNumber, BarChart, Button, DonutChart } from "@lib/react";
 import { useStore } from "../store";
-import { axisMB, bytesForStat, formatBytes, formatCount, formatHours, plural, timeAgo, TIER_TITLES } from "../format";
-import { ErrorNote, Section, Skeleton } from "../components/ui";
-import { IconBroom, IconChevron, IconFolder, IconShield } from "../components/icons";
+import { axisMB, formatBytes, formatCount, formatHours, plural, timeAgo, TIER_TITLES, TIER_TONE } from "../format";
+import { BytesStat, ErrorNote, Meter, Section, Skeleton } from "../components/ui";
+import { isAllClean, useViewTargets } from "../live";
+import { IconBroom, IconChevron, IconFolder, IconShield, LogoMark } from "../components/icons";
 
-const TIER_TONE = { 1: "blue", 2: "orange", 3: "purple", 4: "teal" } as const;
 
 export function OverviewTab() {
   const s = useStore();
@@ -13,84 +13,115 @@ export function OverviewTab() {
   const hist = s.history.data;
   const inv = s.inventory.data;
 
+  const view = useViewTargets();
+  // Pending targets (not re-read yet in a running scan) keep their last numbers in the
+  // ring, so it changes only where something new is known.
   const tiers = useMemo(() => {
     const totals = new Map<number, number>();
-    for (const t of scan?.targets ?? []) {
+    for (const t of view.targets) {
       if (t.status === "missing") continue;
       totals.set(t.tier, (totals.get(t.tier) ?? 0) + t.reclaimable_bytes);
     }
     return [1, 2, 3, 4].map((tier) => ({ tier, bytes: totals.get(tier) ?? 0 }));
-  }, [scan]);
-  const tiersTotal = tiers.reduce((n, t) => n + t.bytes, 0);
+  }, [view.targets]);
 
   const topTargets = useMemo(
     () =>
-      (scan?.targets ?? [])
-        .filter((t) => t.status !== "missing" && t.reclaimable_bytes > 0)
+      view.targets
+        .filter((t) => t.status !== "missing" && t.reclaimable_bytes > 0 && (t.rowState === "idle" || t.rowState === "done"))
         .sort((a, b) => b.reclaimable_bytes - a.reclaimable_bytes)
         .slice(0, 6),
-    [scan],
+    [view.targets],
   );
+  const allClean = !!scan && !view.scanning && isAllClean(scan.targets);
 
   // History runs come newest first; the trend reads left → right in time.
   const trend = useMemo(() => (hist?.runs ?? []).slice(0, 12).reverse(), [hist]);
 
-  const now = bytesForStat(scan?.total_reclaimable_bytes ?? 0);
-  const admin = bytesForStat(scan?.total_elevation_bytes ?? 0);
-  const lifetime = bytesForStat(hist?.lifetime_freed_bytes ?? 0);
-  const recent = bytesForStat(scan?.total_skipped_recent_bytes ?? 0);
 
   return (
     <div className="cf-stack">
-      <section className="cf-hero lk-glass" aria-labelledby="hero-h">
+      <section className="cf-hero lk-glass" aria-labelledby="hero-h" data-state={view.scanning ? "scanning" : allClean ? "clean" : undefined}>
         <div className="cf-hero__text">
-          <p className="cf-eyebrow">Ready to reclaim</p>
-          <h2 id="hero-h" className="cf-hero__value" aria-live="polite">
-            {scan ? formatBytes(scan.total_reclaimable_bytes) : s.scan.loading ? "Scanning…" : "—"}
-          </h2>
-          <p className="cf-hero__sub">
-            {scan
-              ? `${plural(scan.total_reclaimable_files, "file")} across ${plural(
-                  scan.targets.filter((t) => t.status === "ready").length,
-                  "cache",
-                )} · keeping temp files newer than ${formatHours(scan.cutoff_hours)}`
-              : "Looking through temp folders, browser caches and package caches. Nothing is deleted."}
-          </p>
+          {allClean ? (
+            <>
+              <div className="cf-allclean-mark" aria-hidden="true">
+                <LogoMark size={56} />
+              </div>
+              <h2 id="hero-h" className="cf-hero__title">All clean</h2>
+              <p className="cf-hero__sub">
+                Less than 1 MB of caches anywhere. Nothing is worth clearing right now
+                {scan ? ` · checked ${timeAgo(scan.generated_at)}` : ""}.
+              </p>
+            </>
+          ) : (
+            <>
+              <p className="cf-eyebrow">{view.scanning ? "Scanning your caches" : "Ready to reclaim"}</p>
+              <h2 id="hero-h" className="cf-hero__value">
+                {scan || view.scanning ? <AnimatedNumber value={view.cleanableNow} format={formatBytes} /> : "—"}
+              </h2>
+              {view.scanning ? (
+                <div className="cf-hero__progress" role="status" aria-live="polite">
+                  <p className="cf-hero__sub">
+                    {view.currentName ? <>Checking <strong>{view.currentName}</strong></> : "Starting…"}
+                    {view.scanTotal > 0 && ` · ${view.scanDone} of ${view.scanTotal}`}. Nothing is deleted.
+                  </p>
+                  <Meter value={view.scanTotal ? view.scanDone / view.scanTotal : undefined} label="Scan progress" />
+                </div>
+              ) : (
+                <p className="cf-hero__sub">
+                  {scan
+                    ? `${plural(scan.total_reclaimable_files, "file")} across ${plural(
+                        scan.targets.filter((t) => t.status === "ready").length,
+                        "cache",
+                      )} · keeping temp files newer than ${formatHours(scan.cutoff_hours)}`
+                    : "Looking through temp folders, browser caches and package caches. Nothing is deleted."}
+                </p>
+              )}
+            </>
+          )}
           <div className="cf-hero__actions">
             <Button size="lg" leadingIcon={<IconBroom />} onClick={() => s.setTab("clean")}>
-              Review and clean
+              {allClean ? "See every cache" : "Review and clean"}
             </Button>
             <Button size="lg" variant="tinted" leadingIcon={<IconFolder />} onClick={() => s.setTab("explorer")}>
               Find big folders
             </Button>
           </div>
         </div>
-        <StorageRing tiers={tiers} total={tiersTotal} />
+        {!allClean && (scan || view.targets.length > 0) && (
+          <DonutChart
+            className="cf-hero__ring"
+            title="Reclaimable space by group"
+            centerLabel="All groups"
+            data={tiers.map((t) => ({ id: `tier-${t.tier}`, label: TIER_TITLES[t.tier]?.title ?? `Tier ${t.tier}`, value: t.bytes, tone: TIER_TONE[t.tier] }))}
+            formatValue={formatBytes}
+            size={176}
+            thickness={16}
+            gap={5}
+          />
+        )}
       </section>
 
       {s.scan.error && <ErrorNote message={s.scan.error} onRetry={s.refreshScan} />}
 
       <div className="cf-stats">
-        <StatCard glass label="Cleanable now" value={scan ? now.value : null} format={now.format} />
-        <StatCard
-          glass
+        <BytesStat label="Cleanable now" bytes={scan || view.scanning ? view.cleanableNow : null} />
+        <BytesStat
           label={
             <span className="cf-inline-icon">
               <IconShield size={14} /> More with admin
             </span>
           }
-          value={scan ? (scan.is_admin ? 0 : admin.value) : null}
-          format={admin.format}
+          bytes={scan || view.scanning ? (scan?.is_admin ? 0 : view.elevationBytes) : null}
         />
-        <StatCard
-          glass
+        <BytesStat
           label="Freed so far"
-          value={hist ? lifetime.value : null}
-          format={lifetime.format}
-          trend={trend.length > 1 ? trend.map((r) => r.freed_bytes / 1024 ** 2) : undefined}
+          bytes={hist ? hist.lifetime_freed_bytes : null}
+          trend={trend.length > 1 ? trend.map((r) => r.freed_bytes) : undefined}
           trendLabels={trend.map((r) => new Date(r.executed_at).toLocaleDateString())}
         />
-        <StatCard glass label="Recent temp files kept safe" value={scan ? recent.value : null} format={recent.format} />
+        <BytesStat label="Recent temp files kept safe" bytes={scan ? scan.total_skipped_recent_bytes : null} />
       </div>
 
       <div className="cf-grid-2">
@@ -99,13 +130,13 @@ export function OverviewTab() {
             <div className="cf-pad">
               <Skeleton lines={4} />
             </div>
-          ) : topTargets.length === 0 ? (
+          ) : topTargets.length === 0 || allClean ? (
             <p className="cf-pad cf-muted">Your caches are already clean.</p>
           ) : (
             <div className="cf-pad cf-chart">
               <BarChart
                 title="Reclaimable space by cache"
-                data={topTargets.map((t) => ({ label: shortName(t.name), value: t.reclaimable_bytes / 1024 ** 2 }))}
+                data={topTargets.map((t) => ({ id: t.id, label: shortName(t.name), value: t.reclaimable_bytes / 1024 ** 2 }))}
                 tone="blue"
                 height={240}
                 unit="MB"
@@ -168,49 +199,4 @@ export function OverviewTab() {
 
 function shortName(name: string) {
   return name.replace(/^(Google|Microsoft|Mozilla|Windows) /, "").replace(/ \(.*\)$/, "").replace(/ Caches?$/, "");
-}
-
-/** Donut of reclaimable space by tier. Static SVG: no animation needed to read it. */
-function StorageRing({ tiers, total }: { tiers: { tier: number; bytes: number }[]; total: number }) {
-  const R = 64;
-  const C = 2 * Math.PI * R;
-  let offset = 0;
-  const parts = tiers.filter((t) => t.bytes > 0);
-  const label = total
-    ? `Reclaimable space by group: ${parts.map((p) => `${TIER_TITLES[p.tier]?.title} ${formatBytes(p.bytes)}`).join(", ")}`
-    : "No reclaimable space found yet";
-  return (
-    <figure className="cf-ring" aria-label={label} role="img">
-      <svg viewBox="0 0 160 160" aria-hidden="true">
-        <circle cx="80" cy="80" r={R} className="cf-ring__track" />
-        {parts.map((p) => {
-          const len = (p.bytes / total) * C;
-          const gap = parts.length > 1 ? Math.min(4, len / 3) : 0;
-          const el = (
-            <circle
-              key={p.tier}
-              cx="80"
-              cy="80"
-              r={R}
-              className="cf-ring__seg"
-              data-tone={TIER_TONE[p.tier as 1 | 2 | 3 | 4]}
-              strokeDasharray={`${Math.max(0, len - gap)} ${C}`}
-              strokeDashoffset={-offset}
-            />
-          );
-          offset += len;
-          return el;
-        })}
-      </svg>
-      <figcaption className="cf-ring__legend">
-        {tiers.map((p) => (
-          <span key={p.tier} data-tone={TIER_TONE[p.tier as 1 | 2 | 3 | 4]} data-zero={p.bytes === 0 || undefined}>
-            <i aria-hidden="true" />
-            {TIER_TITLES[p.tier]?.title}
-            <b>{formatBytes(p.bytes)}</b>
-          </span>
-        ))}
-      </figcaption>
-    </figure>
-  );
 }

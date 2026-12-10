@@ -10,7 +10,7 @@ import {
 } from "react";
 import { useToast } from "@lib/react";
 import type { Api } from "./api";
-import type { AuditReport, CleanReport, History, Inventory, ScanReport, SweepStatus } from "./types";
+import type { AuditReport, CacheJob, CleanReport, History, Inventory, JobPhase, JobProgress, ScanReport, SweepStatus, TargetCleanResult, TargetScan } from "./types";
 import { formatBytes } from "./format";
 
 /** Async slot: data stays visible while a refresh is in flight. */
@@ -21,6 +21,60 @@ export interface Slot<T> {
 }
 const empty = <T,>(): Slot<T> => ({ data: null, loading: false, error: null });
 
+type Current = JobProgress<unknown>["current"];
+
+/** A scan in progress: targets arrive one by one. */
+export interface LiveScan {
+  cutoffHours: number;
+  total: number;
+  done: TargetScan[];
+  current: Current;
+}
+
+/** A cleanup in progress. */
+export interface LiveClean {
+  ids: string[];
+  total: number;
+  done: TargetCleanResult[];
+  current: Current;
+  phase: JobPhase;
+  message: string;
+}
+
+const POLL_MS = 160;
+const sleep = (ms: number) => new Promise((r) => window.setTimeout(r, ms));
+
+/**
+ * Start a background job and poll it to the end, handing each update to `onProgress`
+ * with every finished target so far. Returns the final job, or null if `stale()` says a
+ * newer request took over (its own poll loop then owns the UI).
+ */
+async function followJob<D>(
+  api: Api,
+  started: CacheJob,
+  onProgress: (p: JobProgress<D>, done: D[]) => void,
+  stale: () => boolean,
+): Promise<CacheJob | null> {
+  const done: D[] = [];
+  const merge = (p: JobProgress<D> | undefined) => {
+    if (!p) return;
+    // Only append what follows what we have; a repeat or gap (shouldn't happen) is ignored.
+    if (p.done_from <= done.length) done.push(...p.done.slice(done.length - p.done_from));
+    onProgress(p, done);
+  };
+  let job = started;
+  merge(job.progress as JobProgress<D> | undefined);
+  while (job.status === "running") {
+    await sleep(POLL_MS);
+    if (stale()) return null;
+    const res = await api.job(done.length);
+    if (res.job.id !== started.id) return stale() ? null : { ...started, status: "cancelled" };
+    job = res.job;
+    merge(job.progress as JobProgress<D> | undefined);
+  }
+  return stale() ? null : job;
+}
+
 export type TabId = "overview" | "clean" | "tidy" | "explorer" | "inventory" | "history";
 
 interface Store {
@@ -30,12 +84,15 @@ interface Store {
   cutoffHours: number;
   setCutoffHours: (h: number) => void;
   scan: Slot<ScanReport>;
+  /** Set while a scan is running: targets as they finish, and the one being read. */
+  scanLive: LiveScan | null;
   refreshScan: () => Promise<void>;
   selected: ReadonlySet<string>;
   setSelected: (ids: Iterable<string>) => void;
   toggleSelected: (id: string, on: boolean) => void;
 
   cleaning: boolean;
+  cleanLive: LiveClean | null;
   lastClean: CleanReport | null;
   dismissLastClean: () => void;
   clean: (ids: string[]) => Promise<CleanReport | null>;
@@ -74,25 +131,44 @@ export function StoreProvider({ api, children }: { api: Api; children: ReactNode
 
   // ---- Scan ---------------------------------------------------------------
   const [cutoffHours, setCutoffHoursState] = useState(24);
+  const cutoffRef = useRef(24);
   const [scan, setScan] = useState<Slot<ScanReport>>(() => ({ ...empty(), loading: true }));
+  const [scanLive, setScanLive] = useState<LiveScan | null>(null);
   const [selected, setSelectedState] = useState<Set<string>>(new Set());
   const seededSelection = useRef(false);
   const scanSeq = useRef(0);
+  const cleaningRef = useRef(false);
 
   const loadScan = useCallback(
     async (hours: number) => {
       const seq = ++scanSeq.current;
+      const stale = () => seq !== scanSeq.current;
       setScan((s) => ({ ...s, loading: true, error: null }));
+      setScanLive({ cutoffHours: hours, total: 0, done: [], current: null });
       try {
-        const data = await api.scan(hours);
-        if (seq !== scanSeq.current) return; // a newer cutoff superseded this request
-        setScan({ data, loading: false, error: null });
-        if (!seededSelection.current) {
-          seededSelection.current = true;
-          setSelectedState(new Set(data.targets.filter((t) => t.default_selected && t.status !== "missing").map((t) => t.id)));
+        const { job } = await api.scanStart(hours);
+        if (stale()) return;
+        const end = await followJob<TargetScan>(
+          api,
+          job,
+          (p, done) => setScanLive({ cutoffHours: hours, total: p.total_targets, done: [...done], current: p.current }),
+          stale,
+        );
+        if (!end) return; // a newer scan took over
+        setScanLive(null);
+        if (end.status === "done" && end.result) {
+          const data = end.result as ScanReport;
+          setScan({ data, loading: false, error: null });
+          if (!seededSelection.current) {
+            seededSelection.current = true;
+            setSelectedState(new Set(data.targets.filter((t) => t.default_selected && t.status !== "missing").map((t) => t.id)));
+          }
+        } else {
+          setScan((s) => ({ ...s, loading: false, error: end.status === "error" ? end.error ?? "The scan failed." : null }));
         }
       } catch (e) {
-        if (seq !== scanSeq.current) return;
+        if (stale()) return;
+        setScanLive(null);
         setScan((s) => ({ ...s, loading: false, error: msg(e) }));
       }
     },
@@ -103,11 +179,13 @@ export function StoreProvider({ api, children }: { api: Api; children: ReactNode
     (h: number) => {
       const v = Math.max(0, Math.min(8760, Math.round(h)));
       setCutoffHoursState(v);
-      void loadScan(v);
+      cutoffRef.current = v;
+      // During a cleanup the rescan that follows it picks up the new limit.
+      if (!cleaningRef.current) void loadScan(v);
     },
     [loadScan],
   );
-  const refreshScan = useCallback(() => loadScan(cutoffHours), [loadScan, cutoffHours]);
+  const refreshScan = useCallback(() => loadScan(cutoffRef.current), [loadScan]);
 
   const setSelected = useCallback((ids: Iterable<string>) => setSelectedState(new Set(ids)), []);
   const toggleSelected = useCallback((id: string, on: boolean) => {
@@ -132,14 +210,33 @@ export function StoreProvider({ api, children }: { api: Api; children: ReactNode
 
   // ---- Clean --------------------------------------------------------------
   const [cleaning, setCleaning] = useState(false);
+  const [cleanLive, setCleanLive] = useState<LiveClean | null>(null);
   const [lastClean, setLastClean] = useState<CleanReport | null>(null);
   const clean = useCallback(
     async (ids: string[]) => {
-      if (!ids.length) return null;
+      if (!ids.length || cleaningRef.current) return null;
+      cleaningRef.current = true;
       setCleaning(true);
+      setLastClean(null);
+      // Stop showing a half-finished scan; the cleanup replaces it server-side anyway.
+      scanSeq.current++;
+      setScanLive(null);
+      setScan((s) => ({ ...s, loading: false }));
+      setCleanLive({ ids, total: ids.length, done: [], current: null, phase: "starting", message: "" });
       try {
         // The confirm dialog shows Tidy's warning whenever the Recycle Bin is included.
-        const { report, history: h } = await api.clean(ids, cutoffHours, ids.includes("recycle_bin"));
+        const { job } = await api.cleanStart(ids, cutoffRef.current, ids.includes("recycle_bin"));
+        const end = await followJob<TargetCleanResult>(
+          api,
+          job,
+          (p, done) =>
+            setCleanLive({ ids, total: p.total_targets || ids.length, done: [...done], current: p.current, phase: p.phase, message: p.message }),
+          () => false,
+        );
+        if (!end || end.status !== "done" || !end.result) {
+          throw new Error(end?.error ?? "The cleanup stopped before it finished.");
+        }
+        const { report, history: h } = end.result as { report: CleanReport; history: History };
         setLastClean(report);
         setHistory({ data: h, loading: false, error: null });
         const skipped = report.total_skipped_locked + (report.total_skipped_denied ?? 0);
@@ -150,16 +247,19 @@ export function StoreProvider({ api, children }: { api: Api; children: ReactNode
             ? `${skipped.toLocaleString()} file(s) were in use or protected and were left alone.`
             : `${report.total_files_deleted.toLocaleString()} files removed.`,
         });
-        void loadScan(cutoffHours);
         return report;
       } catch (e) {
-        toast({ kind: "error", title: "Cleanup didn't run", description: msg(e) });
+        toast({ kind: "error", title: "Cleanup didn't finish", description: msg(e) });
+        void loadHistory(); // whatever did run is in the log
         return null;
       } finally {
+        cleaningRef.current = false;
         setCleaning(false);
+        setCleanLive(null);
+        void loadScan(cutoffRef.current);
       }
     },
-    [api, cutoffHours, loadScan, toast],
+    [api, loadHistory, loadScan, toast],
   );
 
   // ---- Read-only audit (lazy: first opened from the Explorer tab) ----------
@@ -270,7 +370,7 @@ export function StoreProvider({ api, children }: { api: Api; children: ReactNode
   );
 
   const refreshAll = useCallback(() => {
-    void loadScan(cutoffHours);
+    if (!cleaningRef.current) void loadScan(cutoffRef.current);
     void loadHistory();
     void loadInventory();
     if (audit.data) void loadAudit(staleDays);
@@ -302,11 +402,13 @@ export function StoreProvider({ api, children }: { api: Api; children: ReactNode
       cutoffHours,
       setCutoffHours,
       scan,
+      scanLive,
       refreshScan,
       selected,
       setSelected,
       toggleSelected,
       cleaning,
+      cleanLive,
       lastClean,
       dismissLastClean: () => setLastClean(null),
       clean,
@@ -324,7 +426,7 @@ export function StoreProvider({ api, children }: { api: Api; children: ReactNode
       stopped,
       shutdown,
     }),
-    [tab, cutoffHours, setCutoffHours, scan, refreshScan, selected, setSelected, toggleSelected, cleaning, lastClean, clean, history, staleDays, setStaleDays, audit, refreshAudit, inventory, sweep, startSweep, cancelSweep, reveal, refreshAll, stopped, shutdown],
+    [tab, cutoffHours, setCutoffHours, scan, scanLive, refreshScan, selected, setSelected, toggleSelected, cleaning, cleanLive, lastClean, clean, history, staleDays, setStaleDays, audit, refreshAudit, inventory, sweep, startSweep, cancelSweep, reveal, refreshAll, stopped, shutdown],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

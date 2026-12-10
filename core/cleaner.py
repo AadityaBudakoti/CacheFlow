@@ -24,6 +24,7 @@ from core.fs_utils import (
     to_display_path,
     to_long_path,
 )
+from core.progress import Progress
 from core.scanner import iter_target_files
 from core.targets import get_target_map
 from core.win_shell import (
@@ -194,6 +195,7 @@ def _clean_single_target(
     target: TargetDefinition,
     cutoff_hours: int,
     cutoff_ts: float,
+    progress: Progress | None = None,
 ) -> TargetCleanResult:
     """Clean one allowlisted target directly without caching or force-killing locks."""
     if target.kind == "recycle_bin":
@@ -231,6 +233,8 @@ def _clean_single_target(
         if outcome == DELETE_OK:
             res.files_deleted += 1
             res.freed_bytes += size
+            if progress is not None:
+                progress.tick(res.files_deleted, res.freed_bytes)
         elif outcome == DELETE_LOCKED:
             res.skipped_locked_files += 1
             res.skipped_locked_bytes += size
@@ -287,8 +291,14 @@ def execute_cleanup(
     script_path: Path | None = None,
     admin_override: bool | None = None,
     handoff_dir: Path | None = None,
+    progress: Progress | None = None,
 ) -> CleanReport:
-    """Execute direct permanent cleanup strictly on allowlisted target IDs."""
+    """Execute direct permanent cleanup strictly on allowlisted target IDs.
+
+    With `progress`, reports each target as it starts and finishes and the running freed
+    total in between. A cleanup is never cancelled part-way: deletions can't be undone, so
+    the report always describes everything that happened.
+    """
     cutoff_hours = max(0, int(cutoff_hours))
     now = time.time() if now_ts is None else float(now_ts)
     cutoff_ts = now - (cutoff_hours * 3600.0)
@@ -312,10 +322,17 @@ def execute_cleanup(
     standard_targets = [t for t in valid_targets if not t.requires_admin or is_admin]
     admin_targets = [t for t in valid_targets if t.requires_admin and not is_admin]
 
-    standard_results = [
-        _clean_single_target(t, cutoff_hours=cutoff_hours, cutoff_ts=cutoff_ts)
-        for t in standard_targets
-    ]
+    if progress is not None:
+        progress.set_total(len(standard_targets) + len(admin_targets))
+        progress.set_phase("cleaning")
+    standard_results: list[TargetCleanResult] = []
+    for t in standard_targets:
+        if progress is not None:
+            progress.start_target(t.id, t.name, t.tier)
+        r = _clean_single_target(t, cutoff_hours=cutoff_hours, cutoff_ts=cutoff_ts, progress=progress)
+        standard_results.append(r)
+        if progress is not None:
+            progress.finish_target(asdict(r))
     standard_report = CleanReport(
         executed_at=datetime.now(timezone.utc).isoformat(),
         cutoff_hours=cutoff_hours,
@@ -361,6 +378,13 @@ def execute_cleanup(
             "cutoff_hours": cutoff_hours,
         }
         plan_file.write_text(json.dumps(plan_payload), encoding="utf-8")
+        if progress is not None:
+            progress.set_phase(
+                "elevating",
+                "Waiting for Windows to approve admin access for "
+                + ", ".join(t.name for t in admin_targets)
+                + ".",
+            )
 
         ok, uac_err = launch_elevated_worker(
             python_exe=sys.executable,
@@ -387,6 +411,9 @@ def execute_cleanup(
             return standard_report
 
         elevated_results = [TargetCleanResult(**r) for r in handoff.get("results", [])]
+        if progress is not None:
+            for r in elevated_results:
+                progress.finish_target(asdict(r))
         elevated_report = CleanReport(
             executed_at=handoff.get("executed_at", standard_report.executed_at),
             cutoff_hours=cutoff_hours,

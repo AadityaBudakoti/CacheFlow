@@ -302,61 +302,6 @@ code,
   margin-top: 20px;
 }
 
-/* ---- Ring ---- */
-.cf-ring {
-  margin: 0;
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-.cf-ring svg {
-  width: 150px;
-  height: 150px;
-  transform: rotate(-90deg);
-  flex: none;
-}
-.cf-ring__track {
-  fill: none;
-  stroke: var(--lk-fill);
-  stroke-width: 18;
-}
-.cf-ring__seg {
-  fill: none;
-  stroke: var(--cf-fill);
-  stroke-width: 18;
-  stroke-linecap: butt;
-}
-.cf-ring__legend {
-  display: grid;
-  gap: 8px;
-  font-size: 13px;
-}
-.cf-ring__legend span {
-  display: grid;
-  grid-template-columns: 10px auto;
-  column-gap: 8px;
-  align-items: center;
-  color: var(--lk-text-secondary);
-}
-.cf-ring__legend i {
-  width: 10px;
-  height: 10px;
-  border-radius: 3px;
-  background: var(--cf-fill);
-  grid-row: span 2;
-  align-self: start;
-  margin-top: 4px;
-}
-.cf-ring__legend b {
-  grid-column: 2;
-  color: var(--lk-text);
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.cf-ring__legend [data-zero] {
-  opacity: 0.55;
-}
-
 /* ---- Stats ---- */
 .cf-stats {
   display: grid;
@@ -984,7 +929,7 @@ code,
   .cf-header__actions { margin-inline-start: auto; }
   .cf-brand__tag { display: none; }
   .cf-hero { grid-template-columns: minmax(0, 1fr); padding: 22px; }
-  .cf-ring { justify-content: flex-start; }
+  .cf-hero__ring { justify-self: start; }
   .cf-stats--3 { grid-template-columns: minmax(0, 1fr); }
   .cf-cleanbar { position: static; }
   .cf-cleanbar__go { width: 100%; justify-content: space-between; }
@@ -1010,7 +955,6 @@ code,
 
 @media (forced-colors: active) {
   .cf-badge, .cf-pill, .cf-cat, .cf-note, .cf-error { border: 1px solid CanvasText; }
-  .cf-ring__seg { stroke: Highlight; }
 }
 
 .cf-missing {
@@ -1021,4 +965,182 @@ code,
 }
 .cf-targets + .cf-missing {
   padding-top: 0;
+}
+
+/* ================= Live scan / cleanup ================= */
+
+.cf-hero__ring .lk-donut__legend { min-width: 170px; }
+.cf-hero__progress { display: grid; gap: 10px; max-width: 520px; margin-top: 10px; }
+.cf-hero__progress .cf-hero__sub { margin: 0; }
+
+/* Progress line under the clean bar while scanning. */
+.cf-scanstrip {
+  display: grid;
+  gap: 8px;
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 0.5px solid var(--lk-glass-stroke-outer);
+  font-size: 13.5px;
+}
+.cf-scanstrip__text { display: flex; align-items: center; gap: 8px; }
+.cf-pulse-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lk-blue-fill);
+  flex: none;
+  animation: cf-pulse 1.2s ease-in-out infinite;
+}
+@keyframes cf-pulse {
+  0%, 100% { transform: scale(0.7); opacity: 0.55; }
+  50% { transform: scale(1.15); opacity: 1; }
+}
+
+/* Cleanup total in the clean bar. */
+.cf-cleanbar__sum--live { min-width: 190px; gap: 4px; }
+.cf-cleanbar__sum--live .cf-cleanbar__sum-value { color: var(--lk-green); }
+.cf-cleanbar__sum--live .cf-meter { margin-top: 4px; }
+
+/* Rows during a scan: waiting rows step back, the one being read is lit, a finished row
+   settles with a soft flash. */
+.cf-target[data-scan="pending"] .cf-target__size { opacity: 0.45; }
+.cf-target[data-scan="current"] {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--lk-blue-tint) 70%, transparent), transparent);
+  background-size: 200% 100%;
+  animation: cf-sweep-row 1.4s linear infinite;
+}
+.cf-target[data-scan="current"] .cf-target__files { color: var(--lk-blue); }
+.cf-target[data-scan="done"] { animation: cf-row-settle 0.7s ease-out; }
+@keyframes cf-sweep-row {
+  from { background-position: 100% 0; }
+  to { background-position: -100% 0; }
+}
+@keyframes cf-row-settle {
+  from { background-color: color-mix(in srgb, var(--lk-blue-tint) 60%, transparent); }
+  to { background-color: transparent; }
+}
+
+/* Rows during a cleanup. */
+.cf-target[data-clean="idle"] { opacity: 0.45; }
+.cf-target[data-clean="waiting"] .cf-target__files { color: var(--lk-text-secondary); }
+.cf-target[data-clean="current"] {
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--lk-green-tint) 80%, transparent), transparent);
+  background-size: 200% 100%;
+  animation: cf-sweep-row 1.1s linear infinite;
+}
+.cf-target[data-clean="current"] .cf-target__files { color: var(--lk-green); font-weight: 600; }
+.cf-target[data-clean="cleaned"] .cf-target__check { opacity: 0.6; transition: opacity 0.4s; }
+.cf-target[data-clean="cleaned"] .cf-target__files { color: var(--lk-green); font-weight: 600; }
+.cf-target__size { position: relative; }
+.cf-target__done {
+  position: absolute;
+  inset-inline-end: calc(100% + 8px);
+  top: 2px;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--lk-green-fill);
+  color: var(--lk-green-on-fill);
+  animation: cf-pop 0.35s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+/* Checkmarks draw their stroke (row ticks and the result card). */
+.cf-target__done path,
+.cf-result__icon path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  animation: cf-draw 0.45s 0.12s ease-out forwards;
+}
+.cf-result__icon { animation: cf-pop 0.4s cubic-bezier(0.2, 1.4, 0.4, 1); }
+@keyframes cf-draw { to { stroke-dashoffset: 0; } }
+@keyframes cf-pop {
+  from { transform: scale(0.4); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+/* All clean. */
+.cf-allclean-note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 16px;
+  border-radius: var(--lk-radius-md);
+  background: var(--lk-green-tint);
+  color: var(--lk-green-on-tint);
+  font-size: 14px;
+  font-weight: 600;
+}
+.cf-allclean-mark { margin-bottom: 14px; width: 56px; }
+.cf-allclean-mark svg { display: block; }
+/* The logo's three waves ripple twice, then settle flat. */
+.cf-allclean-mark path {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: cf-wave-settle 1.6s cubic-bezier(0.3, 0.6, 0.3, 1) both;
+}
+.cf-allclean-mark path:nth-of-type(1) { animation-delay: 0.05s; }
+.cf-allclean-mark path:nth-of-type(2) { animation-delay: 0.18s; }
+.cf-allclean-mark path:nth-of-type(3) { animation-delay: 0.31s; }
+@keyframes cf-wave-settle {
+  0% { transform: translateY(0) scaleX(1); opacity: 0.4; }
+  20% { transform: translateY(-2.5px) scaleX(1.06); opacity: 1; }
+  45% { transform: translateY(1.5px) scaleX(0.97); }
+  70% { transform: translateY(-0.6px) scaleX(1.01); }
+  100% { transform: translateY(0) scaleX(1); opacity: 1; }
+}
+.cf-hero[data-state="clean"] .cf-hero__title { color: var(--lk-green); }
+
+/* Size bars grow from the left (transform only). */
+.cf-bar span {
+  transform-origin: left center;
+  animation: cf-grow 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+@keyframes cf-grow { from { transform: scaleX(0); } }
+
+/* Live tallies during an inventory sweep. */
+.cf-sweep__cats {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.cf-sweep__cats li {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: var(--lk-radius-sm);
+  background: color-mix(in srgb, var(--cf-tint) 70%, transparent);
+  font-size: 13px;
+}
+.cf-sweep__cats span { color: var(--cf-on-tint); font-weight: 600; }
+.cf-sweep__cats b { font-variant-numeric: tabular-nums; }
+
+@media (max-width: 720px) {
+  .cf-sweep__cats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cf-target__done { position: static; margin-bottom: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cf-pulse-dot,
+  .cf-target[data-scan="current"],
+  .cf-target[data-scan="done"],
+  .cf-target[data-clean="current"],
+  .cf-target__done,
+  .cf-result__icon,
+  .cf-allclean-mark path,
+  .cf-bar span { animation: none; }
+  .cf-target__done path,
+  .cf-result__icon path { animation: none; stroke-dashoffset: 0; }
+  .cf-target[data-scan="current"],
+  .cf-target[data-clean="current"] { background: color-mix(in srgb, var(--lk-fill) 70%, transparent); }
 }

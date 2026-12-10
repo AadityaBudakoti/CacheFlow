@@ -170,3 +170,33 @@ export interface Inventory {
   large_files: IndexedPath[];
   sweep_status?: SweepStatus;
 }
+
+// ---- Background scan / cleanup jobs (/api/scan/start, /api/clean/start, /api/job) ----
+
+export type JobPhase = "starting" | "scanning" | "cleaning" | "elevating" | "saving" | "done" | "cancelled" | "error";
+
+export interface JobProgress<Done> {
+  kind: "scan" | "clean";
+  phase: JobPhase;
+  /** Human message for the current phase (e.g. waiting for the admin prompt). */
+  message: string;
+  total_targets: number;
+  done_count: number;
+  /** Index of the first entry in `done` (requests pass `since` to skip what they have). */
+  done_from: number;
+  done: Done[];
+  /** Target being worked on: running files/bytes counted (scan) or deleted/freed (clean). */
+  current: { id: string; name: string; tier: number; files: number; bytes: number } | null;
+  elapsed: number;
+}
+
+export interface CacheJob {
+  id: number;
+  kind: "scan" | "clean" | null;
+  status: "idle" | "running" | "done" | "cancelled" | "error";
+  error: string | null;
+  result: ScanReport | { report: CleanReport; history: History } | null;
+  progress?: JobProgress<TargetScan> | JobProgress<TargetCleanResult>;
+  cutoff_hours?: number;
+  target_ids?: string[];
+}

@@ -15,6 +15,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
 
+from core.cache_jobs import CacheJobs, JobBusy
 from core.cleaner import execute_cleanup
 from core.config import DEFAULT_AGE_HOURS
 from core.machine_sweep import BackgroundSweepManager
@@ -46,6 +47,7 @@ class CacheFlowAppContext:
         self.port = port
         self.sweep_manager = BackgroundSweepManager(storage)
         self.tidy = TidyService(storage.db_path, storage.data_dir)
+        self.jobs = CacheJobs()
         self.httpd: ThreadingHTTPServer | None = None
         self.shutdown_event = threading.Event()
 
@@ -60,6 +62,25 @@ def annotate_recycle_bin(report: dict[str, Any], tidy: TidyService) -> dict[str,
             t["tidy_warning"] = tidy_bin_warning(pending)
     report["tidy_undoable_recycled"] = pending
     return report
+
+
+def _parse_hours(raw: Any) -> int:
+    try:
+        return max(0, int(raw))
+    except (TypeError, ValueError):
+        return DEFAULT_AGE_HOURS
+
+
+def _clean_request(body: dict[str, Any], ctx: CacheFlowAppContext) -> tuple[int, dict[str, Any]] | tuple[list[str], int]:
+    """Validate a cleanup request. Returns (target_ids, cutoff_hours) or (http_status, error_payload)."""
+    target_ids = body.get("target_ids", [])
+    if not isinstance(target_ids, list) or not all(isinstance(t, str) for t in target_ids):
+        return HTTPStatus.BAD_REQUEST, {"error": "target_ids must be strings."}
+    cutoff_hours = _parse_hours(body.get("cutoff_hours", DEFAULT_AGE_HOURS))
+    pending = ctx.tidy.store.undoable_recycled_count()
+    if "recycle_bin" in target_ids and pending and body.get("acknowledge_tidy_undo") is not True:
+        return HTTPStatus.CONFLICT, {"error": tidy_bin_warning(pending), "tidy_undoable_recycled": pending}
+    return target_ids, cutoff_hours
 
 
 def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
@@ -202,6 +223,14 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.OK, annotate_recycle_bin(report.to_dict(), ctx.tidy))
                 return
 
+            if path == "/api/job":
+                try:
+                    since = max(0, int(qs.get("since", ["0"])[0]))
+                except ValueError:
+                    since = 0
+                self._send_json(HTTPStatus.OK, {"job": ctx.jobs.status(since)})
+                return
+
             if path == "/api/readonly":
                 try:
                     stale_days = max(0, int(qs.get("stale_days", [str(DEFAULT_STALE_DAYS)])[0]))
@@ -268,25 +297,15 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                 return
 
             if path == "/api/clean":
-                target_ids = body.get("target_ids", [])
-                if not isinstance(target_ids, list) or not all(
-                    isinstance(t, str) for t in target_ids
-                ):
-                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "target_ids must be strings."})
+                # Blocking cleanup (kept for older pages and scripts; the UI uses /api/clean/start).
+                parsed_req = _clean_request(body, ctx)
+                if isinstance(parsed_req[0], int):
+                    self._send_json(parsed_req[0], parsed_req[1])  # type: ignore[arg-type]
                     return
-                try:
-                    cutoff_hours = max(0, int(body.get("cutoff_hours", DEFAULT_AGE_HOURS)))
-                except (TypeError, ValueError):
-                    cutoff_hours = DEFAULT_AGE_HOURS
-
-                pending = ctx.tidy.store.undoable_recycled_count()
-                if "recycle_bin" in target_ids and pending and body.get("acknowledge_tidy_undo") is not True:
-                    self._send_json(
-                        HTTPStatus.CONFLICT,
-                        {"error": tidy_bin_warning(pending), "tidy_undoable_recycled": pending},
-                    )
+                target_ids, cutoff_hours = parsed_req  # type: ignore[misc]
+                if ctx.jobs.busy and ctx.jobs.status().get("kind") == "clean":
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "A cleanup is already running."})
                     return
-
                 report = execute_cleanup(
                     target_ids=target_ids,
                     cutoff_hours=cutoff_hours,
@@ -302,6 +321,53 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                         "history": ctx.storage.get_cleanup_history(),
                     },
                 )
+                return
+
+            if path == "/api/scan/start":
+                cutoff_hours = _parse_hours(body.get("cutoff_hours", DEFAULT_AGE_HOURS))
+
+                def run_scan(progress: Any) -> dict[str, Any]:
+                    report = scan_targets(cutoff_hours=cutoff_hours, progress=progress)
+                    return annotate_recycle_bin(report.to_dict(), ctx.tidy)
+
+                try:
+                    job = ctx.jobs.start_scan(run_scan, cutoff_hours=cutoff_hours)
+                except JobBusy as exc:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": str(exc), "job": ctx.jobs.status()})
+                    return
+                self._send_json(HTTPStatus.OK, {"job": job})
+                return
+
+            if path == "/api/scan/cancel":
+                self._send_json(HTTPStatus.OK, {"cancelled": ctx.jobs.cancel_scan(), "job": ctx.jobs.status()})
+                return
+
+            if path == "/api/clean/start":
+                parsed_req = _clean_request(body, ctx)
+                if isinstance(parsed_req[0], int):
+                    self._send_json(parsed_req[0], parsed_req[1])  # type: ignore[arg-type]
+                    return
+                target_ids, cutoff_hours = parsed_req  # type: ignore[misc]
+
+                def run_clean(progress: Any) -> dict[str, Any]:
+                    report = execute_cleanup(
+                        target_ids=target_ids,
+                        cutoff_hours=cutoff_hours,
+                        allow_elevation_split=True,
+                        script_path=ctx.script_path,
+                        handoff_dir=ctx.storage.data_dir,
+                        progress=progress,
+                    )
+                    progress.set_phase("saving")
+                    ctx.storage.record_cleanup_run(report)
+                    return {"report": report.to_dict(), "history": ctx.storage.get_cleanup_history()}
+
+                try:
+                    job = ctx.jobs.start_clean(run_clean, target_ids=target_ids, cutoff_hours=cutoff_hours)
+                except JobBusy as exc:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": str(exc), "job": ctx.jobs.status()})
+                    return
+                self._send_json(HTTPStatus.OK, {"job": job})
                 return
 
             if path == "/api/reveal":
@@ -334,6 +400,11 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                 return
 
             if path == "/api/shutdown":
+                if ctx.jobs.busy and ctx.jobs.status().get("kind") == "clean":
+                    # Stopping now would kill the cleanup mid-way and lose its record.
+                    self._send_json(HTTPStatus.CONFLICT, {"error": "A cleanup is running. Stop CacheFlow once it finishes."})
+                    return
+                ctx.jobs.cancel_scan()
                 ctx.shutdown_event.set()
                 self._send_json(HTTPStatus.OK, {"ok": True, "message": "Server shutting down."})
                 if ctx.httpd is not None:

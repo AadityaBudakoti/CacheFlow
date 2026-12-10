@@ -65,13 +65,17 @@ Running `sweep` (with no arguments) or `sweep ui`:
 ### Dashboard Tabs
 
 1. **Overview**
-   - Total space you can reclaim right now, a ring showing where it sits (Temp & Trash, Windows caches, Browser & app caches, Developer caches), and the biggest caches as a bar chart.
+   - Total space you can reclaim right now, a ring showing where it sits (Temp & Trash, Windows caches, Browser & app caches, Developer caches), and the biggest caches as a bar chart. Hover a ring segment (or focus the ring and use the arrow keys) to see that group's size and share.
+   - **While a scan runs** the total climbs as each cache is read, with "Checking *name* · 7 of 19" and a progress bar, and the ring fills in group by group. Nothing is deleted while scanning.
+   - When less than 1 MB is left anywhere, the top card says **All clean**.
    - Cards for space cleanable now, extra space available with admin, space freed so far (with a trend), and recent temp files kept safe.
    - A summary of your last inventory, or a button to start the first one.
 
 2. **Clean**
    - **Keep temp files newer than:** `24 h` (default), `48 h`, `7 days`, `30 days`, `No limit`, or **Custom** hours. Applies to targets marked **Age guard**.
    - **Targets** grouped by tier, each with a **Select all** box. Badges show **Needs admin**, **Age guard**, how many recent files are kept, and when an app is open (its cache files may be locked). Hover or focus a size to see the folders it covers.
+   - **Live scan:** changing the age limit rescans in the background. The cache being read is highlighted and its size counts up; caches not re-read yet say "Up next" and keep their last numbers. A newer age limit replaces a scan still running.
+   - **Live cleanup:** after you confirm, each selected cache counts down as files are deleted and gets a tick when done; the clean bar shows the space freed so far. Before system caches, it waits for the Windows admin prompt and says so. A cleanup can't be cancelled part-way (deleted files can't come back), and **Stop** waits until it finishes.
    - **Admin-only targets are measured before you clean:** folders a standard user can read show their size; folders that can't be read say **Hidden** or show **≥** (at least) a size.
    - Apps or tools that aren't installed collapse into one "Not on this PC" line per group.
    - **Clean selected** opens a confirmation listing every target and size, the age rule, whether the Recycle Bin is included, and whether Windows will ask for admin. The result card shows space freed, files kept as recent, files **in use** (with "close the app" hints) and files where **access was denied**, plus any messages.
@@ -90,11 +94,11 @@ Running `sweep` (with no arguments) or `sweep ui`:
 
 5. **Inventory**
    - Before the first sweep, a panel explains what is counted and skipped, with **Start sweep**.
-   - While sweeping: live counts, the drive being scanned, and **Cancel**.
+   - While sweeping: live counts per kind that tick up as files are found, the drive being scanned, and **Cancel**.
    - Afterwards: Images, Video, Audio, Documents, Archives & installers and `.env` files, each with count, size and change since the baseline; plus **Large files (100 MB and up)** and **.env files** lists with a path filter and **Show** buttons.
 
 6. **History**
-   - Total freed, number of cleanups, biggest single cleanup, a chart of the last runs, and the cleanup log. Click a run to see each target's result. The path to `history.jsonl` is shown.
+   - Total freed, number of cleanups, biggest single cleanup, a chart of the last 10 runs with one bar per group (hover or use the arrow keys to see each group's share), and the cleanup log. Click a run to see each target's result. The path to `history.jsonl` is shown.
 
 ---
 
@@ -283,6 +287,10 @@ All persistence lives locally under `%LOCALAPPDATA%\CacheFlow\` (override with t
 Upgrading from DiskSweep: on first run, an existing `%LOCALAPPDATA%\DiskSweep\` folder is moved to `%LOCALAPPDATA%\CacheFlow\`, as long as a `CacheFlow` folder doesn't exist yet. Your history and inventory baseline come along.
 
 ---
+
+### Animations
+
+Numbers glide to new values, charts draw in when their tab opens, table rows appear one after another and size bars grow. All of it follows Windows' **Show animations** setting (Settings → Accessibility → Visual effects): with it off, everything appears at once.
 
 ## 10. Local Web Server Security Model
 

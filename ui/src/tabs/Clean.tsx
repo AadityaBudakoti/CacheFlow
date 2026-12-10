@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import { Button, Checkbox, Dialog, NumberField, SegmentedControl, Tooltip, useToast } from "@lib/react";
+import { AnimatedNumber, Button, Checkbox, Dialog, NumberField, SegmentedControl, Tooltip, useToast } from "@lib/react";
 import { useStore } from "../store";
 import type { CleanReport, TargetScan } from "../types";
 import { formatBytes, formatCount, formatHours, plural, TIER_TITLES } from "../format";
-import { Badge, Bytes, ErrorNote, Section, Skeleton } from "../components/ui";
+import { Badge, Bytes, ErrorNote, Meter, Section, Skeleton } from "../components/ui";
+import { isAllClean, useViewTargets, type ViewTarget } from "../live";
 import { IconBroom, IconCheck, IconClock, IconLock, IconShield, IconWarning } from "../components/icons";
 
 const PRESETS = [
@@ -30,11 +31,12 @@ export function CleanTab() {
     ? "custom"
     : (PRESETS.find((p) => p.value === String(s.cutoffHours))?.value ?? "custom");
 
+  const view = useViewTargets();
   const byTier = useMemo(() => {
-    const m = new Map<number, TargetScan[]>();
-    for (const t of scan?.targets ?? []) m.set(t.tier, [...(m.get(t.tier) ?? []), t]);
+    const m = new Map<number, ViewTarget[]>();
+    for (const t of view.targets) m.set(t.tier, [...(m.get(t.tier) ?? []), t]);
     return [...m.entries()].sort((a, b) => a[0] - b[0]);
-  }, [scan]);
+  }, [view.targets]);
 
   const selectedTargets = useMemo(
     () => (scan?.targets ?? []).filter((t) => s.selected.has(t.id) && t.status !== "missing"),
@@ -93,13 +95,19 @@ export function CleanTab() {
           </div>
 
           <div className="cf-cleanbar__go">
-            <div className="cf-cleanbar__sum" aria-live="polite">
-              <span className="cf-cleanbar__sum-value">{formatBytes(selectedBytes)}</span>
-              <span className="cf-cleanbar__sum-label">
-                {plural(selectedTargets.length, "target")} selected
-                {needsUac && " · Windows will ask for admin"}
-              </span>
-            </div>
+            {s.cleanLive ? (
+              <CleaningSummary />
+            ) : (
+              <div className="cf-cleanbar__sum">
+                <span className="cf-cleanbar__sum-value">
+                  <AnimatedNumber value={selectedBytes} format={formatBytes} />
+                </span>
+                <span className="cf-cleanbar__sum-label">
+                  {plural(selectedTargets.length, "target")} selected
+                  {needsUac && " · Windows will ask for admin"}
+                </span>
+              </div>
+            )}
             <Button
               size="lg"
               leadingIcon={<IconBroom />}
@@ -111,20 +119,27 @@ export function CleanTab() {
             </Button>
           </div>
         </div>
+        {view.scanning && !s.cleanLive && <ScanStrip />}
       </Section>
 
       {s.lastClean && <CleanResult report={s.lastClean} onClose={s.dismissLastClean} />}
 
+      {scan && !view.scanning && !s.cleanLive && !s.lastClean && isAllClean(scan.targets) && (
+        <div className="cf-allclean-note" role="status">
+          <IconCheck size={18} /> All clean. Nothing here is worth clearing right now.
+        </div>
+      )}
+
       {s.scan.error && <ErrorNote message={s.scan.error} onRetry={s.refreshScan} />}
 
-      {!scan && s.scan.loading && (
+      {!scan && view.targets.length === 0 && s.scan.loading && (
         <Section title="Scanning caches…">
           <Skeleton lines={5} />
         </Section>
       )}
 
       {byTier.map(([tier, targets]) => (
-        <TierSection key={tier} tier={tier} targets={targets} isAdmin={!!scan?.is_admin} stale={s.scan.loading} />
+        <TierSection key={tier} tier={tier} targets={targets} isAdmin={!!scan?.is_admin} />
       ))}
 
       <ConfirmClean
@@ -143,7 +158,52 @@ export function CleanTab() {
   );
 }
 
-function TierSection({ tier, targets, isAdmin, stale }: { tier: number; targets: TargetScan[]; isAdmin: boolean; stale: boolean }) {
+/** Progress line under the clean bar while a scan runs. */
+function ScanStrip() {
+  const v = useViewTargets();
+  const frac = v.scanTotal ? v.scanDone / v.scanTotal : undefined;
+  return (
+    <div className="cf-scanstrip" role="status" aria-live="polite">
+      <div className="cf-scanstrip__text">
+        <span className="cf-pulse-dot" aria-hidden="true" />
+        <span>
+          {v.currentName ? <>Checking <strong>{v.currentName}</strong></> : "Starting the scan"}
+          {v.scanTotal > 0 && <span className="cf-muted"> · {v.scanDone} of {v.scanTotal}</span>}
+        </span>
+      </div>
+      <Meter value={frac} label="Scan progress" />
+    </div>
+  );
+}
+
+/** Replaces the "selected" total while a cleanup runs: freed so far, live. */
+function CleaningSummary() {
+  const s = useStore();
+  const v = useViewTargets();
+  const cl = s.cleanLive!;
+  const rows = v.targets.filter((t) => cl.ids.includes(t.id));
+  const planned = rows.reduce((n, t) => n + t.reclaimable_bytes, 0);
+  const freed = rows.reduce((n, t) => n + t.freedBytes, 0);
+  const done = cl.done.length;
+  const frac = planned > 0 ? Math.min(1, freed / planned) : cl.total ? done / cl.total : undefined;
+  return (
+    <div className="cf-cleanbar__sum cf-cleanbar__sum--live" role="status" aria-live="polite">
+      <span className="cf-cleanbar__sum-value">
+        <AnimatedNumber value={freed} format={formatBytes} stiffness={220} />
+      </span>
+      <span className="cf-cleanbar__sum-label">
+        {cl.phase === "elevating"
+          ? "Waiting for the admin prompt…"
+          : cl.phase === "saving"
+            ? "Saving the log…"
+            : `freed · ${done} of ${cl.total} done`}
+      </span>
+      <Meter value={cl.phase === "elevating" ? undefined : frac} label="Cleanup progress" tone="green" />
+    </div>
+  );
+}
+
+function TierSection({ tier, targets, isAdmin }: { tier: number; targets: ViewTarget[]; isAdmin: boolean }) {
   const s = useStore();
   const meta = TIER_TITLES[tier] ?? { title: `Tier ${tier}`, blurb: "" };
   const selectable = targets.filter((t) => t.status !== "missing");
@@ -151,6 +211,7 @@ function TierSection({ tier, targets, isAdmin, stale }: { tier: number; targets:
   const nSel = selectable.filter((t) => s.selected.has(t.id)).length;
   const total = targets.reduce((n, t) => n + (t.status === "missing" ? 0 : t.reclaimable_bytes), 0);
   const anyPartial = targets.some((t) => t.size_is_partial && t.status === "requires_elevation");
+  const cleaning = !!s.cleanLive;
 
   return (
     <Section
@@ -160,18 +221,18 @@ function TierSection({ tier, targets, isAdmin, stale }: { tier: number; targets:
           {meta.title}
           <span className="cf-card__title-meta">
             {anyPartial ? "at least " : ""}
-            {formatBytes(total)}
+            <AnimatedNumber value={total} format={formatBytes} />
           </span>
         </>
       }
       subtitle={meta.blurb}
       flush
-      className={stale ? "cf-is-stale" : undefined}
       actions={
         selectable.length > 1 ? (
           <Checkbox
             checked={nSel === selectable.length}
             indeterminate={nSel > 0 && nSel < selectable.length}
+            disabled={cleaning}
             onCheckedChange={(on) => {
               const ids = new Set(s.selected);
               for (const t of selectable) {
@@ -202,30 +263,65 @@ function TierSection({ tier, targets, isAdmin, stale }: { tier: number; targets:
   );
 }
 
-function TargetRow({ t, isAdmin }: { t: TargetScan; isAdmin: boolean }) {
+function TargetRow({ t, isAdmin }: { t: ViewTarget; isAdmin: boolean }) {
   const s = useStore();
   const missing = t.status === "missing";
   const elevation = t.status === "requires_elevation" || (t.requires_admin && !isAdmin);
+  const cleaning = !!s.cleanLive;
 
-  let sizeMain: string;
+  // What the size column shows: a number (animated) or a word.
+  let sizeValue: number | null = t.reclaimable_bytes;
+  let sizeWord: string | null = null;
+  let sizePrefix = t.size_is_partial ? "≥ " : "";
   let sizeSub: string;
   if (missing) {
-    sizeMain = "—";
+    sizeValue = null;
+    sizeWord = "—";
     sizeSub = "Not on this PC";
+  } else if (t.cleanState === "cleaned") {
+    sizeValue = Math.max(0, t.reclaimable_bytes - t.freedBytes);
+    sizePrefix = "";
+    sizeSub = `Freed ${formatBytes(t.freedBytes)}`;
+  } else if (t.cleanState === "current") {
+    sizeValue = Math.max(0, t.reclaimable_bytes - t.freedBytes);
+    sizePrefix = "";
+    sizeSub = `Deleting… ${formatBytes(t.freedBytes)} freed`;
+  } else if (t.cleanState === "waiting") {
+    sizeSub = elevation ? "Waiting for admin" : "Waiting";
+  } else if (t.rowState === "current") {
+    sizeSub = t.reclaimable_files ? `Scanning… ${plural(t.reclaimable_files, "file")}` : "Scanning…";
+  } else if (t.rowState === "pending") {
+    sizeSub = "Up next";
   } else if (elevation && t.size_is_partial && t.reclaimable_bytes === 0) {
-    sizeMain = "Hidden";
+    sizeValue = null;
+    sizeWord = "Hidden";
     sizeSub = "Needs admin to measure";
   } else {
-    sizeMain = (t.size_is_partial ? "≥ " : "") + formatBytes(t.reclaimable_bytes);
     sizeSub = t.reclaimable_files ? plural(t.reclaimable_files, "file") : "Empty";
   }
+  const sizeText = sizeWord ?? `${sizePrefix}${formatBytes(sizeValue ?? 0)}`;
+  const sizeNode =
+    sizeValue === null ? (
+      sizeWord
+    ) : (
+      <>
+        {sizePrefix}
+        <AnimatedNumber value={sizeValue} format={formatBytes} stiffness={t.cleanState ? 220 : 140} />
+      </>
+    );
 
   return (
-    <li className="cf-target" data-missing={missing || undefined} data-checked={s.selected.has(t.id) || undefined}>
+    <li
+      className="cf-target"
+      data-missing={missing || undefined}
+      data-checked={(!cleaning && s.selected.has(t.id)) || undefined}
+      data-scan={t.rowState !== "idle" ? t.rowState : undefined}
+      data-clean={t.cleanState ?? (cleaning ? "idle" : undefined)}
+    >
       <Checkbox
         className="cf-target__check"
         checked={s.selected.has(t.id)}
-        disabled={missing}
+        disabled={missing || cleaning}
         onCheckedChange={(on) => s.toggleSelected(t.id, on)}
         description={
           <>
@@ -265,14 +361,21 @@ function TargetRow({ t, isAdmin }: { t: TargetScan; isAdmin: boolean }) {
         {t.name}
       </Checkbox>
       <div className="cf-target__size">
+        {t.cleanState === "cleaned" && (
+          <span className="cf-target__done" aria-hidden="true">
+            <svg viewBox="0 0 20 20" width="18" height="18">
+              <path d="m4.5 10.5 3.5 3.5 7.5-8" pathLength={1} />
+            </svg>
+          </span>
+        )}
         {t.paths.length > 0 ? (
           <Tooltip label={<span className="cf-tip-paths">{t.paths.join("\n")}</span>} side="left">
-            <span className="cf-target__bytes" tabIndex={0} aria-label={`${sizeMain}, ${sizeSub}. Folders: ${t.paths.join(", ")}`}>
-              {sizeMain}
+            <span className="cf-target__bytes" tabIndex={0} aria-label={`${sizeText}, ${sizeSub}. Folders: ${t.paths.join(", ")}`}>
+              {sizeNode}
             </span>
           </Tooltip>
         ) : (
-          <span className="cf-target__bytes">{sizeMain}</span>
+          <span className="cf-target__bytes">{sizeNode}</span>
         )}
         <span className="cf-target__files">{sizeSub}</span>
       </div>
@@ -364,9 +467,13 @@ function CleanResult({ report, onClose }: { report: CleanReport; onClose: () => 
       title={
         <>
           <span className="cf-result__icon" aria-hidden="true">
-            <IconCheck />
+            <svg viewBox="0 0 20 20" width="18" height="18">
+              <path d="m4.5 10.5 3.5 3.5 7.5-8" pathLength={1} />
+            </svg>
           </span>
-          Freed {formatBytes(report.total_freed_bytes)}
+          <span>
+            Freed <AnimatedNumber value={report.total_freed_bytes} format={formatBytes} animateOnMount stiffness={90} />
+          </span>
         </>
       }
       subtitle={`${plural(report.total_files_deleted, "file")} and ${plural(report.total_dirs_removed, "empty folder")} removed${report.elevated ? " (with admin)" : ""}.`}

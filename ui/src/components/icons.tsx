@@ -1,5 +1,5 @@
 // Original line icons, 20px grid, 1.6 stroke. Decorative unless given a label.
-import type { SVGProps } from "react";
+import { useId, type SVGProps } from "react";
 
 type P = SVGProps<SVGSVGElement> & { size?: number };
 const base = (size = 18): SVGProps<SVGSVGElement> => ({
@@ -15,18 +15,25 @@ const base = (size = 18): SVGProps<SVGSVGElement> => ({
   focusable: false,
 });
 
-export const LogoMark = ({ size = 30 }: { size?: number }) => (
+export function LogoMark({ size = 30 }: { size?: number }) {
+  const gid = "cf-logo" + useId().replace(/[^a-zA-Z0-9_-]/g, "");
+  return (
   <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden="true" focusable="false">
     <defs>
-      <linearGradient id="cf-logo" x1="0" y1="0" x2="1" y2="1">
+      <linearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
         <stop offset="0" stopColor="#38b6ff" />
         <stop offset="1" stopColor="#0a5cff" />
       </linearGradient>
     </defs>
-    <rect width="32" height="32" rx="8" fill="url(#cf-logo)" />
-    <path d="M9 12c3-3 11-3 14 0M8 17c4-3 12-3 16 0M10 22c3-2 9-2 12 0" stroke="#fff" strokeWidth="2.4" fill="none" strokeLinecap="round" />
+    <rect width="32" height="32" rx="8" fill={`url(#${gid})`} />
+    <g stroke="#fff" strokeWidth="2.4" fill="none" strokeLinecap="round">
+      <path d="M9 12c3-3 11-3 14 0" />
+      <path d="M8 17c4-3 12-3 16 0" />
+      <path d="M10 22c3-2 9-2 12 0" />
+    </g>
   </svg>
-);
+  );
+}
 
 export const IconRefresh = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}><path d="M16 10a6 6 0 1 1-1.8-4.3" /><path d="M16 3.5v3.2h-3.2" /></svg>

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { Button, NumberField, SegmentedControl } from "@lib/react";
+import { Button, NumberField, Reveal, SegmentedControl, Stagger } from "@lib/react";
 import { useStore } from "../store";
 import type { BuildArtifact, DownloadItem } from "../types";
 import { formatBytes, formatCount, plural } from "../format";
@@ -145,8 +145,9 @@ function BuildTable({ items, onReveal }: { items: BuildArtifact[]; onReveal: (p:
           </tr>
         </thead>
         <tbody>
+          <Stagger step={35} max={350}>
           {items.map((i) => (
-            <tr key={i.path}>
+            <Reveal as="tr" key={i.path} appear y={6} duration={380}>
               <td>
                 <PathCell path={i.path} name={i.project_name} detail={`${formatCount(i.file_count)} files`} />
               </td>
@@ -162,8 +163,9 @@ function BuildTable({ items, onReveal }: { items: BuildArtifact[]; onReveal: (p:
               <td className="cf-action-col">
                 <RevealButton path={i.path} onReveal={onReveal} label={`${i.project_name} ${i.kind}`} />
               </td>
-            </tr>
+            </Reveal>
           ))}
+          </Stagger>
         </tbody>
       </table>
     </div>
@@ -183,8 +185,9 @@ function DownloadTable({ items, onReveal }: { items: DownloadItem[]; onReveal: (
           </tr>
         </thead>
         <tbody>
+          <Stagger step={35} max={350}>
           {items.map((i) => (
-            <tr key={i.path}>
+            <Reveal as="tr" key={i.path} appear y={6} duration={380}>
               <td>
                 <PathCell path={i.path} name={i.name} />
               </td>
@@ -195,8 +198,9 @@ function DownloadTable({ items, onReveal }: { items: DownloadItem[]; onReveal: (
               <td className="cf-action-col">
                 <RevealButton path={i.path} onReveal={onReveal} label={i.name} />
               </td>
-            </tr>
+            </Reveal>
           ))}
+          </Stagger>
         </tbody>
       </table>
     </div>

@@ -1,7 +1,7 @@
 // Preview-only fake backend with made-up data. Never included in the production bundle.
 import type { Api } from "../api";
 import { mockTidy, mockTidyUndoable } from "./mockTidy";
-import type { AuditReport, CleanReport, History, HistoryRun, Inventory, ScanReport, SweepStatus, TargetScan } from "../types";
+import type { CacheJob, JobProgress, TargetCleanResult, AuditReport, CleanReport, History, HistoryRun, Inventory, ScanReport, SweepStatus, TargetScan } from "../types";
 
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
@@ -35,14 +35,16 @@ const DEFS: Def[] = [
 ];
 
 const cleaned = new Set<string>();
+// ?allClean=1 previews the "All clean" state: every cache is nearly empty.
+const ALL_CLEAN = new URLSearchParams(location.search).get("allClean") === "1";
 
 function buildScan(cutoffHours: number): ScanReport {
   // Temp-like targets keep a share of files depending on the age guard.
   const keepShare = cutoffHours === 0 ? 0 : Math.min(0.6, 0.12 + Math.log10(1 + cutoffHours) * 0.12);
   const targets: TargetScan[] = DEFS.map((d) => {
     const gone = cleaned.has(d.id);
-    let bytes = gone ? 0 : d.base;
-    let files = gone ? 0 : d.files;
+    let bytes = gone ? 0 : ALL_CLEAN ? Math.min(d.base, 40_000) : d.base;
+    let files = gone ? 0 : ALL_CLEAN ? Math.min(d.files, 3) : d.files;
     let keptBytes = 0;
     let keptFiles = 0;
     if (d.respect_age_filter && !gone && bytes > 0) {
@@ -228,7 +230,95 @@ function tickSweep() {
   }
 }
 
+// ---- Simulated background jobs: targets finish one after another over time. ----
+interface MockJob {
+  job: CacheJob;
+  t0: number;
+  /** Seconds at which each target finishes, and its result. */
+  steps: { at: number; dur: number; id: string; name: string; tier: number; bytes: number; files: number; result: unknown }[];
+  elevateAt?: number;
+  finalize: () => unknown;
+  finished: boolean;
+}
+let jobSeq = 0;
+let current: MockJob | null = null;
+
+function snapshot(m: MockJob, since: number): CacheJob {
+  const t = (Date.now() - m.t0) / 1000;
+  const doneSteps = m.steps.filter((x) => x.at <= t);
+  const next = m.steps.find((x) => x.at > t);
+  const running = !!next || (m.elevateAt !== undefined && t < m.elevateAt);
+  if (!running && !m.finished) {
+    m.finished = true;
+    m.job = { ...m.job, status: "done", result: m.finalize() as CacheJob["result"] };
+  }
+  // The 1.6 s before the first admin target is the simulated UAC prompt.
+  const elevating = m.elevateAt !== undefined && t >= m.elevateAt - 1.6 && t < m.elevateAt;
+  const frac = next ? Math.max(0, Math.min(1, 1 - (next.at - t) / next.dur)) : 0;
+  const progress: JobProgress<unknown> = {
+    kind: m.job.kind!,
+    phase: m.finished ? "done" : elevating ? "elevating" : m.job.kind === "scan" ? "scanning" : "cleaning",
+    message: elevating ? "Waiting for Windows to approve admin access for Windows Update Download Cache." : "",
+    total_targets: m.steps.length,
+    done_count: doneSteps.length,
+    done_from: since,
+    done: doneSteps.slice(since).map((x) => x.result),
+    current: next && !elevating ? { id: next.id, name: next.name, tier: next.tier, files: Math.round(next.files * frac), bytes: Math.round(next.bytes * frac) } : null,
+    elapsed: t,
+  };
+  return { ...m.job, progress: progress as CacheJob["progress"] };
+}
+
 export const mockApi: Api = {
+  async scanStart(h) {
+    await wait(80);
+    const rep = buildScan(h);
+    let at = 0;
+    const steps = rep.targets.map((tg) => {
+      const dur = tg.status === "missing" ? 0.05 : 0.18 + Math.min(0.9, tg.reclaimable_bytes / (3 * 1024 ** 3));
+      at += dur;
+      return { at, dur, id: tg.id, name: tg.name, tier: tg.tier, bytes: tg.reclaimable_bytes, files: tg.reclaimable_files, result: tg };
+    });
+    current = { job: { id: ++jobSeq, kind: "scan", status: "running", error: null, result: null, cutoff_hours: h }, t0: Date.now(), steps, finalize: () => rep, finished: false };
+    return { job: snapshot(current, 0) };
+  },
+  async scanCancel() {
+    if (current && !current.finished && current.job.kind === "scan") {
+      current.finished = true;
+      current.job = { ...current.job, status: "cancelled" };
+    }
+  },
+  async cleanStart(ids, cutoff) {
+    await wait(80);
+    const before = buildScan(cutoff);
+    const chosen = before.targets.filter((t) => ids.includes(t.id) && t.status !== "missing");
+    // Standard targets first, then the admin ones after a pause for the UAC prompt.
+    const order = [...chosen.filter((t) => !t.requires_admin), ...chosen.filter((t) => t.requires_admin)];
+    let finalReport: { report: CleanReport; history: History } | null = null;
+    const finalize = () => finalReport;
+    // Reuse the one-shot clean simulation for the numbers.
+    finalReport = await mockApi.clean(ids, cutoff);
+    const byId = new Map(finalReport.report.results.map((r) => [r.id, r as TargetCleanResult]));
+    let at = 0;
+    let elevateAt: number | undefined;
+    const steps = order.map((t) => {
+      if (t.requires_admin && elevateAt === undefined) {
+        at += 1.6;
+        elevateAt = at;
+      }
+      const dur = 0.35 + Math.min(1.4, t.reclaimable_bytes / (2 * 1024 ** 3));
+      at += dur;
+      const r = byId.get(t.id)!;
+      return { at, dur, id: t.id, name: t.name, tier: t.tier, bytes: r.freed_bytes, files: r.files_deleted, result: r };
+    });
+    current = { job: { id: ++jobSeq, kind: "clean", status: "running", error: null, result: null, target_ids: ids, cutoff_hours: cutoff }, t0: Date.now(), steps, elevateAt, finalize, finished: false };
+    return { job: snapshot(current, 0) };
+  },
+  async job(since) {
+    await wait(30);
+    if (!current) return { job: { id: 0, kind: null, status: "idle", error: null, result: null } };
+    return { job: snapshot(current, since) };
+  },
   async scan(h) {
     await wait(700);
     return buildScan(h);
@@ -252,7 +342,6 @@ export const mockApi: Api = {
     return history();
   },
   async clean(ids, cutoff) {
-    await wait(1400);
     const before = buildScan(cutoff);
     const chosen = before.targets.filter((t) => ids.includes(t.id) && t.status !== "missing");
     for (const t of chosen) if (!t.respect_age_filter) cleaned.add(t.id);

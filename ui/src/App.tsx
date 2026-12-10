@@ -134,7 +134,7 @@ export function App() {
       </header>
 
       <Tabs value={s.tab} onValueChange={(v) => s.setTab(v as TabId)} className="cf-tabs">
-        <div className="cf-tabbar">
+        <nav className="cf-tabbar" aria-label="Sections">
           <TabList glass aria-label="CacheFlow sections">
             {TABS.map((t) => (
               <Tab key={t.id} value={t.id}>
@@ -142,7 +142,7 @@ export function App() {
               </Tab>
             ))}
           </TabList>
-        </div>
+        </nav>
         <main className="cf-main">
           <TabPanel value="overview"><OverviewTab /></TabPanel>
           <TabPanel value="clean"><CleanTab /></TabPanel>
