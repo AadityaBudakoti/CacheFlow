@@ -19,6 +19,7 @@ Welcome to **CacheFlow** (`sweep`), a completely offline Windows storage cleaner
 11. [Troubleshooting & FAQ](#11-troubleshooting--faq)
 12. [Tidy: Duplicates & Folder Sorting](#12-tidy-duplicates--folder-sorting)
 13. [Space Map](#13-space-map)
+14. [Shrinking WSL and Docker Disks](#14-shrinking-wsl-and-docker-disks)
 
 ---
 
@@ -97,6 +98,7 @@ Running `sweep` (with no arguments) or `sweep ui`:
 5. **Space map**
    - Pick a drive, your user folder, or **Choose folder…**, then **Map it**. The size found so far, file and folder counts and the folder being read update live; **Stop mapping** ends it.
    - The map: bigger tile, more space, coloured by file type. Each folder shows what's inside it; double-click (or Enter, or **Open**) goes in, the breadcrumb and ← come back out. The legend picks out one type.
+   - **WSL and Docker disks** (below the map) lists the disk files of WSL 2 distros and Docker Desktop. **Shrink…** walks you through freeing space inside, stopping WSL and compacting the file; each step runs only when you click it. See [section 14](#14-shrinking-wsl-and-docker-disks).
    - Click a tile for its size and share. **Show** opens it in File Explorer; build folders (`node_modules`, `target`, `.venv`, …) also offer **Recycle**, with the same checks and undo as Explorer. See [section 13](#13-space-map).
 
 6. **Inventory**
@@ -383,4 +385,20 @@ The **Space map** tab shows where the space on a drive or in a folder goes. It o
 - **Colours** follow file type: videos, pictures, music, documents, archives and installers, apps and games, code and build output (everything under `node_modules`, `target`, `.venv` and similar counts as build output), system and temp, other. A folder takes the colour of its largest type.
 - **Recycle** appears on build folders. It uses the Explorer's move to the Recycle Bin: re-checked first (project not used in the last 14 days, not open in another program, small enough for the bin), journaled, and undoable from the Tidy tab. The folder leaves the map once it's gone.
 - The map stays while you use other tabs. Mapping a new place replaces it.
+
+## 14. Shrinking WSL and Docker Disks
+
+WSL 2 distros and Docker Desktop keep everything in `.vhdx` disk files. They grow as you add files but never give the space back on their own, even after you delete things inside. The **WSL and Docker disks** panel on the Space map tab finds them and walks you through getting the space back. Nothing runs until you click it.
+
+**Which disks.** WSL 2 distros come from WSL's own registry entries (WSL 1 distros have no disk file). Docker Desktop's data disk is found at `%LOCALAPPDATA%\Docker\wsl\disk\docker_data.vhdx`, the older `...\wsl\data\ext4.vhdx`, or the location set in Docker Desktop's settings. CacheFlow never takes a disk path from anywhere else.
+
+**The steps.**
+1. **Docker: free space inside.** Shows what Docker is storing (`docker system df`), then removes images no container uses and the build cache (`docker image prune --all` and `docker builder prune --all`). Containers and volumes are kept. Needs Docker Desktop running. You can skip it.
+   **WSL: back up (recommended).** `wsl --export` saves the distro as a `.tar` in `Documents\CacheFlow backups`. `wsl --import` brings it back if anything ever goes wrong. You can skip it if you have a backup.
+2. **Stop WSL.** Quit Docker Desktop yourself first (right-click the whale by the clock, then *Quit Docker Desktop*); CacheFlow won't close it for you. Then `wsl --shutdown` stops every distro.
+3. **Compact.** Windows asks for admin permission, then `diskpart` opens the file read-only, compacts it and detaches it (`select vdisk` → `attach vdisk readonly` → `compact vdisk` → `detach vdisk`). This works on every Windows edition, including Home. The result shows the size before and after.
+
+Each step is checked again before it runs: compacting is refused while WSL or Docker Desktop is running, or if the disk is **sparse**. A sparse disk already gives space back by itself and can't be compacted. CacheFlow won't switch a disk to sparse: WSL now puts that setting behind an `--allow-unsafe` flag because it can corrupt data.
+
+Compacting frees only what's empty inside the disk, so delete or prune first. If a distro's disk barely shrinks, the space is still in use inside it: delete files there first (`du -sh ~/* | sort -h` in the distro shows the biggest folders).
 

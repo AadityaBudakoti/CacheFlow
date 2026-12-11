@@ -249,3 +249,41 @@ def read_json_handoff(path: Path) -> dict | None:
         return json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError):
         return None
+
+
+def run_elevated(
+    exe: str,
+    params: str,
+    cwd: str | None = None,
+    timeout_ms: int = 30 * 60_000,
+) -> tuple[bool, str | None, int | None]:
+    """Run one program with a UAC prompt and wait for it. Returns (ok, error, exit code).
+
+    Only for fixed, CacheFlow-built command lines (diskpart with a script CacheFlow wrote).
+    """
+    if os.name != "nt":
+        return (False, "This needs Windows.", None)
+    sei = SHELLEXECUTEINFOW()
+    sei.cbSize = ctypes.sizeof(SHELLEXECUTEINFOW)
+    sei.fMask = SEE_MASK_NOCLOSEPROCESS
+    sei.hwnd = None
+    sei.lpVerb = "runas"
+    sei.lpFile = exe
+    sei.lpParameters = params
+    sei.lpDirectory = cwd
+    sei.nShow = SW_HIDE
+    if not _shell32.ShellExecuteExW(ctypes.byref(sei)):
+        err = ctypes.get_last_error()
+        if err == 1223:  # ERROR_CANCELLED
+            return (False, "The Windows admin prompt was cancelled, so nothing was changed.", None)
+        return (False, f"Windows couldn't start it (error {err}).", None)
+    if not sei.hProcess:
+        return (True, None, None)
+    try:
+        if _kernel32.WaitForSingleObject(sei.hProcess, timeout_ms) == WAIT_TIMEOUT:
+            return (False, "It took too long and is still running in the background.", None)
+        code = wintypes.DWORD()
+        _kernel32.GetExitCodeProcess(sei.hProcess, ctypes.byref(code))
+        return (True, None, int(code.value))
+    finally:
+        _kernel32.CloseHandle(sei.hProcess)

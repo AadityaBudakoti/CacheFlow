@@ -2,6 +2,7 @@
 import type { Api } from "../api";
 import { mockBuildInfo, mockRecycledBuilds, mockTidy, mockTidyUndoable } from "./mockTidy";
 import { mockSpace } from "./mockSpace";
+import { mockVDisk } from "./mockVDisk";
 import type { CacheJob, JobProgress, TargetCleanResult, AuditReport, CleanReport, History, HistoryRun, Inventory, ScanReport, SweepStatus, TargetScan } from "../types";
 
 const MB = 1024 ** 2;
@@ -398,4 +399,5 @@ export const mockApi: Api = {
   },
   ...mockTidy,
   ...mockSpace,
+  ...mockVDisk,
 };

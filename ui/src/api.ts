@@ -1,4 +1,4 @@
-import type { AuditReport, CacheJob, CleanReport, History, Inventory, ScanReport, SpaceJob, SpaceResult, SpaceRoot, SweepStatus } from "./types";
+import type { AuditReport, CacheJob, CleanReport, History, Inventory, ScanReport, SpaceJob, SpaceResult, SpaceRoot, SweepStatus, VDiskJob, VDiskState, VDiskStep } from "./types";
 import type { Decisions, TidyJob, TidyRunDetail, TidyState } from "./tidy/types";
 
 const TOKEN =
@@ -37,6 +37,11 @@ export interface Api {
   spaceResult(): Promise<SpaceResult>;
   spaceCancel(): Promise<void>;
   spaceForget(path: string): Promise<void>;
+
+  /** WSL / Docker disks: list them, run one guided step, follow it. */
+  vdiskState(): Promise<VDiskState>;
+  vdiskStep(diskId: string, step: VDiskStep): Promise<{ job: VDiskJob }>;
+  vdiskStatus(): Promise<{ job: VDiskJob | null }>;
 
   tidyState(): Promise<TidyState>;
   tidyStatus(): Promise<{ job: TidyJob; state?: TidyState }>;
@@ -126,6 +131,10 @@ export const httpApi: Api = {
   spaceForget: async (path) => {
     await post("/api/space/forget", { path });
   },
+
+  vdiskState: () => request("/api/vdisk/state"),
+  vdiskStep: (diskId, step) => post("/api/vdisk/step", { disk_id: diskId, step }),
+  vdiskStatus: () => request("/api/vdisk/status"),
 
   tidyState: () => request("/api/tidy/state"),
   tidyStatus: () => request("/api/tidy/status"),

@@ -8,6 +8,7 @@ import { useTidy } from "../tidy/store";
 import type { SpaceNode, SpaceResult } from "../types";
 import { formatBytes, formatCount, plural } from "../format";
 import { Empty, Section } from "../components/ui";
+import { VirtualDisks } from "./VirtualDisks";
 import { IconFolder, IconInfo, IconReveal, IconSearch, IconShield, IconTrash } from "../components/icons";
 
 /** File-type colours. Same order of importance as the backend's list. */
@@ -97,6 +98,8 @@ export function SpaceMapTab() {
           )}
         </AnimatePresence>
       </Section>
+
+      <VirtualDisks />
     </div>
   );
 }

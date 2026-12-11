@@ -5,6 +5,8 @@ import type { SpaceJob, SpaceResult, SpaceRoot } from "../types";
 
 /** Space map state lives above the tabs, so a walk keeps going (and its map stays) while you look elsewhere. */
 export interface SpaceStore {
+  /** The API, for the disk-shrinking panel that shares this tab. */
+  api: Api;
   roots: SpaceRoot[];
   /** Folder chosen to map: a root's path or one picked with the folder dialog. */
   target: string | null;
@@ -122,8 +124,8 @@ export function SpaceProvider({ api, children }: { api: Api; children: ReactNode
   );
 
   const value = useMemo(
-    () => ({ roots, target, setTarget, pickFolder, job, result, start, cancel, forget }),
-    [roots, target, pickFolder, job, result, start, cancel, forget],
+    () => ({ api, roots, target, setTarget, pickFolder, job, result, start, cancel, forget }),
+    [api, roots, target, pickFolder, job, result, start, cancel, forget],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

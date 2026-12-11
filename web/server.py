@@ -18,6 +18,7 @@ from typing import Any
 from core.build_folders import DEFAULT_IDLE_DAYS
 from core.cache_jobs import CacheJobs, JobBusy
 from core.space_map import SpaceJobs, space_roots
+from core.vdisk import VDiskError, VDiskService
 from core.cleaner import execute_cleanup
 from core.config import DEFAULT_AGE_HOURS
 from core.machine_sweep import BackgroundSweepManager
@@ -51,6 +52,7 @@ class CacheFlowAppContext:
         self.tidy = TidyService(storage.db_path, storage.data_dir)
         self.jobs = CacheJobs()
         self.space = SpaceJobs()
+        self.vdisk = VDiskService(work_dir=storage.data_dir / "vdisk")
         self.httpd: ThreadingHTTPServer | None = None
         self.shutdown_event = threading.Event()
 
@@ -282,6 +284,12 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                     return
                 self._send_json(HTTPStatus.OK, res)
                 return
+            if path == "/api/vdisk/state":
+                self._send_json(HTTPStatus.OK, ctx.vdisk.state())
+                return
+            if path == "/api/vdisk/status":
+                self._send_json(HTTPStatus.OK, ctx.vdisk.status())
+                return
             if path == "/api/space/roots":
                 self._send_json(HTTPStatus.OK, {"roots": space_roots()})
                 return
@@ -406,6 +414,19 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                     job = ctx.space.start(root.strip())
                 except ValueError as exc:
                     self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                self._send_json(HTTPStatus.OK, {"job": job})
+                return
+
+            if path == "/api/vdisk/step":
+                disk_id, step = body.get("disk_id"), body.get("step")
+                if not isinstance(disk_id, str) or not isinstance(step, str) or len(disk_id) > 200:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Choose a disk and a step."})
+                    return
+                try:
+                    job = ctx.vdisk.start(disk_id, step)
+                except VDiskError as exc:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
                     return
                 self._send_json(HTTPStatus.OK, {"job": job})
                 return

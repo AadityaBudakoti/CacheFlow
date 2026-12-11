@@ -249,3 +249,36 @@ export interface SpaceRoot {
   total?: number;
   free?: number;
 }
+
+/* ---- WSL / Docker virtual disks ---- */
+export interface VDisk {
+  id: string;
+  kind: "wsl" | "docker";
+  name: string;
+  path: string;
+  size: number;
+  sparse: boolean;
+  distro: string | null;
+}
+
+export type VDiskStep = "docker_usage" | "prune" | "export" | "shutdown" | "compact";
+
+export interface VDiskJob {
+  id: number;
+  disk_id: string;
+  step: VDiskStep;
+  status: "running" | "done" | "error";
+  log: string[];
+  result: { table?: string; note?: string; backup?: string; size?: number; running?: string[]; before?: number; after?: number; saved?: number };
+  error: string | null;
+  elapsed: number;
+}
+
+export interface VDiskState {
+  disks: VDisk[];
+  wsl_available: boolean;
+  docker_cli: boolean;
+  docker_desktop_running: boolean;
+  running_distros: string[];
+  job: VDiskJob | null;
+}
