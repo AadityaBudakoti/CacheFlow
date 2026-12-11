@@ -171,3 +171,24 @@ def size_on_disk(path: str, stat_result: os.stat_result) -> int:
         return listed
     real = _compressed_size(path)
     return listed if real is None else min(listed, real)
+
+
+def safe_exists(path: Path) -> bool:
+    """Path.exists() that never raises. A path Windows won't let us look at (Access is denied,
+    as with system service profiles) counts as present, so it shows up as locked, not missing."""
+    try:
+        return path.exists()
+    except PermissionError:
+        return True
+    except OSError:
+        return False
+
+
+def safe_is_dir(path: Path) -> bool:
+    """Path.is_dir() that never raises; an access-denied path counts as a folder we can't open."""
+    try:
+        return path.is_dir()
+    except PermissionError:
+        return True
+    except OSError:
+        return False

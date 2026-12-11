@@ -21,7 +21,7 @@ import subprocess
 from collections.abc import Iterable, Iterator, Mapping
 from pathlib import Path
 
-from core.fs_utils import is_cloud_placeholder, is_reparse_or_symlink, to_long_path
+from core.fs_utils import is_cloud_placeholder, is_reparse_or_symlink, safe_is_dir, to_long_path
 
 TOOL_TIMEOUT_SEC = 15 * 60
 _NO_WINDOW = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
@@ -48,7 +48,7 @@ def iter_unshared_files(roots: Iterable[Path]) -> Iterator[tuple[str, int]]:
     Uses os.stat per file: on Windows, DirEntry.stat() always reports st_nlink as 0.
     """
     for root in roots:
-        if not root.is_dir():
+        if not safe_is_dir(root):
             continue
         stack = [to_long_path(root)]
         while stack:

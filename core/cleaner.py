@@ -15,6 +15,7 @@ from pathlib import Path
 
 from core.config import DEFAULT_AGE_HOURS, TargetDefinition
 from core.fs_utils import (
+    safe_is_dir,
     effective_timestamp,
     format_bytes,
     is_cloud_placeholder,
@@ -152,7 +153,7 @@ def _prune_empty_subdirs(
         return 0
     removed = 0
     for root in target.paths:
-        if not root.is_dir():
+        if not safe_is_dir(root):
             continue
         root_long = to_long_path(root)
         # Collect subdirectories depth-first so deepest folders are pruned first.
@@ -199,7 +200,7 @@ def _clean_with_tool(target: TargetDefinition) -> TargetCleanResult:
     if exe is None:
         res.errors.append(f"{target.tool} wasn't found, so {target.name} was left alone.")
         return res
-    stores = [p for p in target.paths if p.is_dir()]
+    stores = [p for p in target.paths if safe_is_dir(p)]
     if not stores:
         return res
     before_bytes, before_files = measure_unshared(stores)
