@@ -17,6 +17,7 @@ from typing import Any
 
 from core.build_folders import DEFAULT_IDLE_DAYS
 from core.cache_jobs import CacheJobs, JobBusy
+from core.space_map import SpaceJobs, space_roots
 from core.cleaner import execute_cleanup
 from core.config import DEFAULT_AGE_HOURS
 from core.machine_sweep import BackgroundSweepManager
@@ -49,6 +50,7 @@ class CacheFlowAppContext:
         self.sweep_manager = BackgroundSweepManager(storage)
         self.tidy = TidyService(storage.db_path, storage.data_dir)
         self.jobs = CacheJobs()
+        self.space = SpaceJobs()
         self.httpd: ThreadingHTTPServer | None = None
         self.shutdown_event = threading.Event()
 
@@ -270,6 +272,19 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.OK, ctx.storage.get_cleanup_history())
                 return
 
+            if path == "/api/space/status":
+                self._send_json(HTTPStatus.OK, {"job": ctx.space.status()})
+                return
+            if path == "/api/space/result":
+                res = ctx.space.result()
+                if res is None:
+                    self._send_json(HTTPStatus.NOT_FOUND, {"error": "No space map yet."})
+                    return
+                self._send_json(HTTPStatus.OK, res)
+                return
+            if path == "/api/space/roots":
+                self._send_json(HTTPStatus.OK, {"roots": space_roots()})
+                return
             if path == "/api/tidy/state":
                 self._send_json(HTTPStatus.OK, ctx.tidy.state())
                 return
@@ -380,6 +395,30 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                     self._send_json(HTTPStatus.CONFLICT, {"error": str(exc), "job": ctx.jobs.status()})
                     return
                 self._send_json(HTTPStatus.OK, {"job": job})
+                return
+
+            if path == "/api/space/scan":
+                root = body.get("path")
+                if not isinstance(root, str) or not root.strip() or len(root) > 4096:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": "Choose a folder."})
+                    return
+                try:
+                    job = ctx.space.start(root.strip())
+                except ValueError as exc:
+                    self._send_json(HTTPStatus.BAD_REQUEST, {"error": str(exc)})
+                    return
+                self._send_json(HTTPStatus.OK, {"job": job})
+                return
+
+            if path == "/api/space/cancel":
+                self._send_json(HTTPStatus.OK, {"cancelled": ctx.space.cancel(), "job": ctx.space.status()})
+                return
+
+            if path == "/api/space/forget":
+                gone = body.get("path")
+                if isinstance(gone, str) and gone:
+                    ctx.space.forget_path(gone)
+                self._send_json(HTTPStatus.OK, {"ok": True})
                 return
 
             if path == "/api/reveal":

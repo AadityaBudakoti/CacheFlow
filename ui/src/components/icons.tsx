@@ -113,3 +113,6 @@ export const IconCode = ({ size, ...p }: P) => (
 export const IconArrowRight = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}><path d="M4 10h12M11.5 5.5 16 10l-4.5 4.5" /></svg>
 );
+export const IconInfo = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><circle cx="10" cy="10" r="7" /><path d="M10 9v4.5" /><path d="M10 6.4v.1" /></svg>
+);

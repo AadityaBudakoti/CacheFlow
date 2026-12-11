@@ -1195,3 +1195,37 @@ code,
 .cf-build-skips li + li {
   margin-top: 3px;
 }
+
+/* ---- Space map ---- */
+.cf-space { display: grid; gap: 14px; }
+.cf-space__pick { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; }
+.cf-space__grow { flex: 1; }
+.cf-space__walk {
+  display: grid; gap: 8px; padding: 22px 20px; border-radius: var(--lk-radius-md); background: var(--lk-fill);
+}
+.cf-space__walk-big { display: flex; align-items: baseline; gap: 10px; font-size: 34px; font-weight: 750; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.cf-space__walk-big span:last-child { font-size: 15px; font-weight: 500; letter-spacing: 0; color: var(--lk-text-secondary); }
+.cf-space__walk-meta { margin: 0; font-size: 13.5px; color: var(--lk-text-secondary); }
+.cf-space__walk-path {
+  margin: 0; font-size: 12.5px; color: var(--lk-text-secondary); font-family: var(--lk-font-mono, ui-monospace, monospace);
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; text-align: left;
+}
+.cf-space__bar { position: relative; display: block; height: 4px; border-radius: var(--lk-radius-pill); background: var(--lk-fill); overflow: hidden; }
+.cf-space__bar span {
+  position: absolute; inset: 0 auto 0 0; width: 30%; border-radius: inherit; background: var(--lk-blue-fill);
+  animation: cf-space-sweep 1.4s ease-in-out infinite;
+}
+@keyframes cf-space-sweep { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .cf-space__bar span { animation: none; width: 100%; opacity: 0.5; } }
+.cf-space__view { display: grid; gap: 12px; }
+.cf-space__summary { margin: 0; font-size: 14px; color: var(--lk-text-secondary); }
+.cf-space__summary b { color: var(--lk-text); font-size: 16px; }
+.cf-space__hint { font-size: 12.5px; color: var(--lk-text-secondary); }
+.cf-space__notes { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 12.5px; color: var(--lk-text-secondary); }
+.cf-space__notes li { display: flex; align-items: center; gap: 6px; }
+.cf-space__confirm-path { margin: 0 0 8px; font-family: ui-monospace, monospace; font-size: 12.5px; word-break: break-all; }
+.cf-space__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.cf-space__head .cf-space__summary { flex: 1 1 320px; }
+.cf-space__disk { flex: 1 0 100%; }
+.cf-space__disk-track { display: block; height: 8px; border-radius: var(--lk-radius-pill); background: var(--lk-fill); overflow: hidden; }
+.cf-space__disk-track span { display: block; height: 100%; border-radius: inherit; background: var(--lk-blue-fill); }

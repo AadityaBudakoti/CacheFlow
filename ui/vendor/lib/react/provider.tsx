@@ -17,6 +17,7 @@ export interface LibProviderProps {
   reducedMotion?: ReducedMotionSetting;
   /** "off" forces every WebGL component onto its CSS fallback. */
   webgl?: WebGLSetting;
+  /** Your app. */
   children: ReactNode;
 }
 

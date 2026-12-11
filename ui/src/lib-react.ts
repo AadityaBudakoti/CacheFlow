@@ -20,3 +20,4 @@ export { DonutChart } from "../vendor/lib/react/charts/DonutChart";
 export { AnimatedNumber } from "../vendor/lib/react/motion/AnimatedNumber";
 export { Reveal, Stagger } from "../vendor/lib/react/motion/Reveal";
 export { Tabs, TabList, Tab, TabPanel } from "../vendor/lib/react/tabs/Tabs";
+export { Treemap } from "../vendor/lib/react/charts/Treemap";

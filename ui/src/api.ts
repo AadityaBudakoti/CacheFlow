@@ -1,4 +1,4 @@
-import type { AuditReport, CacheJob, CleanReport, History, Inventory, ScanReport, SweepStatus } from "./types";
+import type { AuditReport, CacheJob, CleanReport, History, Inventory, ScanReport, SpaceJob, SpaceResult, SpaceRoot, SweepStatus } from "./types";
 import type { Decisions, TidyJob, TidyRunDetail, TidyState } from "./tidy/types";
 
 const TOKEN =
@@ -29,6 +29,14 @@ export interface Api {
   startSweep(): Promise<{ started: boolean; message: string; sweep_status: SweepStatus }>;
   cancelSweep(): Promise<void>;
   shutdown(): Promise<void>;
+
+  /** Space map: places to map, a background walk, its result, and dropping a recycled folder from it. */
+  spaceRoots(): Promise<{ roots: SpaceRoot[] }>;
+  spaceScan(path: string): Promise<{ job: SpaceJob }>;
+  spaceStatus(): Promise<{ job: SpaceJob }>;
+  spaceResult(): Promise<SpaceResult>;
+  spaceCancel(): Promise<void>;
+  spaceForget(path: string): Promise<void>;
 
   tidyState(): Promise<TidyState>;
   tidyStatus(): Promise<{ job: TidyJob; state?: TidyState }>;
@@ -106,6 +114,17 @@ export const httpApi: Api = {
   },
   shutdown: async () => {
     await post("/api/shutdown");
+  },
+
+  spaceRoots: () => request("/api/space/roots"),
+  spaceScan: (path) => post("/api/space/scan", { path }),
+  spaceStatus: () => request("/api/space/status"),
+  spaceResult: () => request("/api/space/result"),
+  spaceCancel: async () => {
+    await post("/api/space/cancel");
+  },
+  spaceForget: async (path) => {
+    await post("/api/space/forget", { path });
   },
 
   tidyState: () => request("/api/tidy/state"),

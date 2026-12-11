@@ -1,6 +1,7 @@
 // Preview-only fake backend with made-up data. Never included in the production bundle.
 import type { Api } from "../api";
 import { mockBuildInfo, mockRecycledBuilds, mockTidy, mockTidyUndoable } from "./mockTidy";
+import { mockSpace } from "./mockSpace";
 import type { CacheJob, JobProgress, TargetCleanResult, AuditReport, CleanReport, History, HistoryRun, Inventory, ScanReport, SweepStatus, TargetScan } from "../types";
 
 const MB = 1024 ** 2;
@@ -396,4 +397,5 @@ export const mockApi: Api = {
     await wait(200);
   },
   ...mockTidy,
+  ...mockSpace,
 };

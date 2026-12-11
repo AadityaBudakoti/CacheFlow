@@ -202,3 +202,50 @@ export interface CacheJob {
   cutoff_hours?: number;
   target_ids?: string[];
 }
+
+/* ---- Space map ---- */
+export interface SpaceNode {
+  id: string;
+  label: string;
+  value?: number;
+  children?: SpaceNode[];
+  category?: string;
+  count?: number;
+  /** "dir": a folder too small to break down; "group": smaller files of one type; "free" / "unseen": rest of the drive. */
+  kind?: "dir" | "group" | "free" | "unseen";
+  /** Set on build folders (node_modules/, Rust target/ …) that can go to the Recycle Bin. */
+  build?: string;
+}
+
+export interface SpaceResult {
+  root: string;
+  sep: string;
+  tree: SpaceNode;
+  bytes: number;
+  files: number;
+  dirs: number;
+  unreadable: number;
+  unreadable_examples: string[];
+  cloud_only: { files: number; bytes: number };
+  links_skipped: number;
+  disk: { total: number; used: number; free: number } | null;
+  categories: { id: string; label: string }[];
+  seconds: number;
+}
+
+export interface SpaceJob {
+  id: number;
+  status: "idle" | "running" | "done" | "cancelled" | "error";
+  root?: string;
+  error?: string | null;
+  has_result?: boolean;
+  progress?: { files: number; dirs: number; bytes: number; current: string; phase: string; elapsed: number };
+}
+
+export interface SpaceRoot {
+  path: string;
+  label: string;
+  kind: "drive" | "home";
+  total?: number;
+  free?: number;
+}

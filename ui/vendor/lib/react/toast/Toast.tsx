@@ -56,6 +56,7 @@ const MAX = 5;
 let seq = 0;
 
 export interface ToastProviderProps {
+  /** Your app; call `useToast()` inside it. */
   children: ReactNode;
   /** How many toasts show stacked before the rest are dropped (oldest first). */
   max?: number;

@@ -19,6 +19,7 @@ export interface TiltCardProps extends NativeDivProps {
   glare?: boolean;
   /** Use the glass material for the card surface. */
   glass?: boolean;
+  /** Card content. */
   children: ReactNode;
 }
 

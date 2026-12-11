@@ -6,6 +6,7 @@ import { OverviewTab } from "./tabs/Overview";
 import { CleanTab } from "./tabs/Clean";
 import { TidyTab } from "./tabs/Tidy";
 import { ExplorerTab } from "./tabs/Explorer";
+import { SpaceMapTab } from "./tabs/SpaceMap";
 import { InventoryTab } from "./tabs/Inventory";
 import { HistoryTab } from "./tabs/History";
 import { IconAuto, IconMoon, IconPower, IconRefresh, IconShield, IconSun, LogoMark } from "./components/icons";
@@ -42,6 +43,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "clean", label: "Clean" },
   { id: "tidy", label: "Tidy" },
   { id: "explorer", label: "Explorer" },
+  { id: "space", label: "Space map" },
   { id: "inventory", label: "Inventory" },
   { id: "history", label: "History" },
 ];
@@ -148,6 +150,7 @@ export function App() {
           <TabPanel value="clean"><CleanTab /></TabPanel>
           <TabPanel value="tidy"><TidyTab /></TabPanel>
           <TabPanel value="explorer"><ExplorerTab /></TabPanel>
+          <TabPanel value="space"><SpaceMapTab /></TabPanel>
           <TabPanel value="inventory"><InventoryTab /></TabPanel>
           <TabPanel value="history"><HistoryTab /></TabPanel>
         </main>

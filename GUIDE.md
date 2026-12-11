@@ -18,6 +18,7 @@ Welcome to **CacheFlow** (`sweep`), a completely offline Windows storage cleaner
 10. [Local Web Server Security Model](#10-local-web-server-security-model)
 11. [Troubleshooting & FAQ](#11-troubleshooting--faq)
 12. [Tidy: Duplicates & Folder Sorting](#12-tidy-duplicates--folder-sorting)
+13. [Space Map](#13-space-map)
 
 ---
 
@@ -93,12 +94,17 @@ Running `sweep` (with no arguments) or `sweep ui`:
    - **Downloads** switches between **Old installers** (set **Older than** in days) and **Largest**. These are only listed.
    - **Show** opens the item in Windows File Explorer (`explorer.exe /select,...`).
 
-5. **Inventory**
+5. **Space map**
+   - Pick a drive, your user folder, or **Choose folder…**, then **Map it**. The size found so far, file and folder counts and the folder being read update live; **Stop mapping** ends it.
+   - The map: bigger tile, more space, coloured by file type. Each folder shows what's inside it; double-click (or Enter, or **Open**) goes in, the breadcrumb and ← come back out. The legend picks out one type.
+   - Click a tile for its size and share. **Show** opens it in File Explorer; build folders (`node_modules`, `target`, `.venv`, …) also offer **Recycle**, with the same checks and undo as Explorer. See [section 13](#13-space-map).
+
+6. **Inventory**
    - Before the first sweep, a panel explains what is counted and skipped, with **Start sweep**.
    - While sweeping: live counts per kind that tick up as files are found, the drive being scanned, and **Cancel**.
    - Afterwards: Images, Video, Audio, Documents, Archives & installers and `.env` files, each with count, size and change since the baseline; plus **Large files (100 MB and up)** and **.env files** lists with a path filter and **Show** buttons.
 
-6. **History**
+7. **History**
    - Total freed, number of cleanups, biggest single cleanup, a chart of the last 10 runs with one bar per group (hover or use the arrow keys to see each group's share), and the cleanup log. Click a run to see each target's result. The path to `history.jsonl` is shown.
 
 ---
@@ -366,3 +372,15 @@ Tidy has the opposite safety contract to the cleaner: **it never permanently del
 **Undo.** Every run is written to `sweep.db` before anything changes, and each step is committed as it finishes. Undo moves sorted files back and restores recycled copies by reading the Recycle Bin's own index (`$I` files). If the bin was emptied, the copy is re-created from the kept file — only after re-hashing it and confirming it still matches. A file that comes back to a spot now taken gets `(restored)` added. If CacheFlow stops mid-run, the next launch offers **Finish** or **Put back**.
 
 **Clean tab interaction.** While Tidy runs can still be undone, the Clean tab's **Windows Recycle Bin** target is unticked by default and explains what emptying it would mean; the API refuses to empty it without that acknowledgement.
+
+## 13. Space Map
+
+The **Space map** tab shows where the space on a drive or in a folder goes. It only reads folder listings and file sizes: nothing is opened, moved or changed by mapping.
+
+- **What's counted.** Every file's size (the "Size" Explorer shows). Links and junctions aren't followed, so nothing is counted twice. OneDrive files that are online-only take no space on this PC, so they're listed apart. Folders Windows won't let you read (often system folders) are counted and named, and their size is missing from the map.
+- **A whole drive** also gets **Used, but not readable here** (space in use that the walk couldn't see: system files, other users' folders, restore points) and, if you switch it on, **Free space**.
+- **Small things are grouped.** To keep the map quick, tiles smaller than about 1/40,000 of what was mapped are grouped: a folder too small to break down shows as one tile ("Folder · 312 files, too small to break down"), and small files of one type show as "1,204 smaller files". A small folder (one project) keeps detail down to 64 KB.
+- **Colours** follow file type: videos, pictures, music, documents, archives and installers, apps and games, code and build output (everything under `node_modules`, `target`, `.venv` and similar counts as build output), system and temp, other. A folder takes the colour of its largest type.
+- **Recycle** appears on build folders. It uses the Explorer's move to the Recycle Bin: re-checked first (project not used in the last 14 days, not open in another program, small enough for the bin), journaled, and undoable from the Tidy tab. The folder leaves the map once it's gone.
+- The map stays while you use other tabs. Mapping a new place replaces it.
+

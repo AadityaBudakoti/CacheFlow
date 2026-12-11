@@ -75,7 +75,7 @@ async function followJob<D>(
   return stale() ? null : job;
 }
 
-export type TabId = "overview" | "clean" | "tidy" | "explorer" | "inventory" | "history";
+export type TabId = "overview" | "clean" | "tidy" | "explorer" | "space" | "inventory" | "history";
 
 interface Store {
   tab: TabId;

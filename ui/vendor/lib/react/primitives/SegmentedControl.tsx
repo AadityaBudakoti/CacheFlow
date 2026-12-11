@@ -7,14 +7,21 @@ import { cx } from "../utils";
 import "./segmented.css";
 
 export interface SegmentedControlProps<T extends string> {
+  /** Value of the selected segment (controlled). */
   value: T;
+  /** Called with the new value. */
   onValueChange: (v: T) => void;
+  /** Segments: value, label, optional icon, disabled. */
   options: Array<{ value: T; label: string; icon?: ReactNode; disabled?: boolean }>;
+  /** Accessible name, for when there is no visible label. */
   "aria-label": string;
   /** Show only icons (labels become accessible names). */
   iconOnly?: boolean;
+  /** Height. Default "md". */
   size?: "sm" | "md";
+  /** Stretch to fill the row. */
   block?: boolean;
+  /** Extra class on the root element. */
   className?: string;
 }
 

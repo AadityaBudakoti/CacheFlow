@@ -33,12 +33,17 @@ function unlockScroll() {
 // ---------------------------------------------------------------------------
 
 export interface DialogProps {
+  /** Whether it is shown (controlled). */
   open: boolean;
+  /** Called with the new open state; `false` when it is dismissed (close button, Escape, backdrop). */
   onOpenChange: (open: boolean) => void;
   /** Required: every dialog needs an accessible name. Hide it visually with `hideTitle`. */
   title: ReactNode;
+  /** Hide the visible title (it still names the dialog for screen readers). */
   hideTitle?: boolean;
+  /** Text under the title; also the dialog's accessible description. */
   description?: ReactNode;
+  /** Dialog body. */
   children?: ReactNode;
   /** Buttons row, aligned to the end. */
   footer?: ReactNode;
@@ -53,6 +58,7 @@ export interface DialogProps {
   dismissible?: boolean;
   /** Max width in px. */
   width?: number;
+  /** Extra class on the root element. */
   className?: string;
   /**
    * Called after the close animation finishes and focus has returned.
