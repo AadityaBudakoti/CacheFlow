@@ -12,7 +12,7 @@ from typing import Any
 from tidy.executor import ApplyProgress, DecisionError, apply_plan, recover_run, recycle_build_folders, undo_run
 from tidy.folders import preset_folders, reference_roots, refusal_reason
 from tidy.journal import MAX_UNDO_RUNS, TidyStore
-from tidy.model import Plan
+from tidy.model import TIDY_MODES, Plan
 from tidy.planner import ScanState, build_plan
 from tidy.recyclebin import RecycleBin, default_bin
 from tidy.walker import Cancelled
@@ -97,21 +97,25 @@ class TidyService:
         return t is not None and t.is_alive()
 
     # ---- actions ------------------------------------------------------------------
-    def start_scan(self, folder: str, search_elsewhere: bool = True) -> dict[str, Any]:
+    def start_scan(self, folder: str, search_elsewhere: bool = True, mode: str = "both") -> dict[str, Any]:
         target = Path(folder.strip())
         why = refusal_reason(target)
         if why:
             raise DecisionError(why)
+        if mode not in TIDY_MODES:
+            raise DecisionError("Choose what Tidy should do: duplicates, sorting, or both.")
+        if mode == "sort":
+            search_elsewhere = False
         state = ScanState()
         self._scan_state = state
 
         def run() -> dict[str, Any]:
             roots = self.roots_provider() if search_elsewhere else None
-            plan = build_plan(target, self.store, roots, state, self._cancel)
+            plan = build_plan(target, self.store, roots, state, self._cancel, mode=mode)
             self.plan = plan
             return {"plan_id": plan.id}
 
-        return self._start("scan", run, folder=str(target), search_elsewhere=search_elsewhere)
+        return self._start("scan", run, folder=str(target), search_elsewhere=search_elsewhere, mode=mode)
 
     def start_apply(self, plan_id: str, decisions: dict[str, Any] | None) -> dict[str, Any]:
         plan = self.plan

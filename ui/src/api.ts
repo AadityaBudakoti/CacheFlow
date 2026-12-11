@@ -1,5 +1,5 @@
 import type { AuditReport, CacheJob, CleanReport, History, Inventory, ScanReport, SpaceJob, SpaceResult, SpaceRoot, SweepStatus, VDiskJob, VDiskState, VDiskStep } from "./types";
-import type { Decisions, TidyJob, TidyRunDetail, TidyState } from "./tidy/types";
+import type { Decisions, TidyJob, TidyMode, TidyRunDetail, TidyState } from "./tidy/types";
 
 const TOKEN =
   document.querySelector<HTMLMetaElement>('meta[name="sweep-token"]')?.content ?? "";
@@ -46,7 +46,7 @@ export interface Api {
   tidyState(): Promise<TidyState>;
   tidyStatus(): Promise<{ job: TidyJob; state?: TidyState }>;
   tidyRun(id: number): Promise<TidyRunDetail>;
-  tidyScan(folder: string, searchElsewhere: boolean): Promise<{ job: TidyJob }>;
+  tidyScan(folder: string, searchElsewhere: boolean, mode: TidyMode): Promise<{ job: TidyJob }>;
   tidyApply(planId: string, decisions: Decisions): Promise<{ job: TidyJob }>;
   tidyUndo(runId: number): Promise<{ job: TidyJob }>;
   /** Explorer: build folders to the Recycle Bin; the server re-checks every path. */
@@ -139,7 +139,7 @@ export const httpApi: Api = {
   tidyState: () => request("/api/tidy/state"),
   tidyStatus: () => request("/api/tidy/status"),
   tidyRun: (id) => request(`/api/tidy/run?id=${encodeURIComponent(id)}`),
-  tidyScan: (folder, search_elsewhere) => post("/api/tidy/scan", { folder, search_elsewhere }),
+  tidyScan: (folder, search_elsewhere, mode) => post("/api/tidy/scan", { folder, search_elsewhere, mode }),
   tidyApply: (plan_id, decisions) => post("/api/tidy/apply", { plan_id, decisions }),
   tidyRecycleBuilds: (paths, idle_days) => post("/api/tidy/recycle-builds", { paths, idle_days }),
   tidyUndo: (run_id) => post("/api/tidy/undo", { run_id }),

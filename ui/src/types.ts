@@ -228,6 +228,9 @@ export interface SpaceResult {
   unreadable_examples: string[];
   cloud_only: { files: number; bytes: number };
   links_skipped: number;
+  /** Folders that were really another drive (mounted inside this one, or a cloud drive) and were left out. */
+  other_drives?: number;
+  other_drive_examples?: string[];
   disk: { total: number; used: number; free: number } | null;
   categories: { id: string; label: string }[];
   seconds: number;

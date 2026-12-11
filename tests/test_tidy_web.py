@@ -69,6 +69,13 @@ class TidyWebTests(unittest.TestCase):
 
         code, _ = self.call("/api/tidy/scan", {"folder": str(BASE / "missing")})
         self.assertEqual(code, 400)
+        code, _ = self.call("/api/tidy/scan", {"folder": str(self.dl), "mode": "everything"})
+        self.assertEqual(code, 400)
+        code, _ = self.call("/api/tidy/scan", {"folder": str(self.dl), "mode": "sort"})
+        self.assertEqual(code, 200)
+        sorted_only = self.wait_job()["state"]["plan"]
+        self.assertEqual((sorted_only["mode"], sorted_only["groups"]), ("sort", []))
+        self.call("/api/tidy/discard", {})
 
         code, _ = self.call("/api/tidy/scan", {"folder": str(self.dl)})
         self.assertEqual(code, 200)

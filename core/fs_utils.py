@@ -135,3 +135,39 @@ def migrate_legacy_data_dir(legacy_dir: Path, data_dir: Path) -> bool:
     except OSError:
         # A running old instance can hold the SQLite file open; fall back to a fresh folder.
         return False
+
+
+FILE_ATTRIBUTE_SPARSE_FILE = 0x00000200
+FILE_ATTRIBUTE_COMPRESSED = 0x00000800
+# Files whose listed size can be far from the space they take: sparse (virtual disks, some
+# game data), NTFS-compressed, and cloud files that are only partly on this PC.
+SIZE_ON_DISK_MASK = FILE_ATTRIBUTE_SPARSE_FILE | FILE_ATTRIBUTE_COMPRESSED | CLOUD_PLACEHOLDER_MASK
+
+
+def _compressed_size(path: str) -> int | None:
+    """GetCompressedFileSizeW: bytes actually allocated (Windows only, else None)."""
+    if os.name != "nt":
+        return None
+    try:
+        import ctypes
+        from ctypes import wintypes
+
+        fn = ctypes.windll.kernel32.GetCompressedFileSizeW
+        fn.argtypes = [wintypes.LPCWSTR, ctypes.POINTER(wintypes.DWORD)]
+        fn.restype = wintypes.DWORD
+        high = wintypes.DWORD(0)
+        low = fn(to_long_path(path), ctypes.byref(high))
+        if low == 0xFFFFFFFF and ctypes.GetLastError() != 0:
+            return None
+        return (int(high.value) << 32) + int(low)
+    except Exception:
+        return None
+
+
+def size_on_disk(path: str, stat_result: os.stat_result) -> int:
+    """Space a file really takes: the listed size, except for sparse, compressed and cloud files."""
+    listed = int(stat_result.st_size)
+    if not get_file_attributes(stat_result) & SIZE_ON_DISK_MASK:
+        return listed
+    real = _compressed_size(path)
+    return listed if real is None else min(listed, real)

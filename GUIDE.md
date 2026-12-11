@@ -359,6 +359,8 @@ python -m unittest discover -s tests -v
 
 Tidy has the opposite safety contract to the cleaner: **it never permanently deletes anything.**
 
+**What to do.** Pick **Both** (the default), **Find duplicates** (extra copies go to the Recycle Bin; loose files stay put) or **Sort loose files** (files sitting directly in the folder go into category folders; no duplicate search, so it's quick and never looks outside the folder). The choice is remembered.
+
 **What it finds.** Exact duplicates only: files are grouped by size, then by a hash of their first and last 4 KB, then by a full SHA-256. Results are cached by file ID, size and modified time in `sweep.db`, so the next scan only re-reads files that changed. With *other folders* on, Tidy walks your fixed drives with the same exclusions as the inventory sweep (Windows, Program Files, ProgramData, AppData, dev folders, OneDrive online-only files), keeping only files whose size matches one in the chosen folder.
 
 **Which copy is kept.** A copy outside the scanned folder (you've already put it away) → a copy in a subfolder rather than loose → the original name rather than `(1)`, ` - Copy` or `Copy of` → the least nested → the oldest. The reason is shown for every set, and you can pick another copy.
@@ -379,7 +381,7 @@ Tidy has the opposite safety contract to the cleaner: **it never permanently del
 
 The **Space map** tab shows where the space on a drive or in a folder goes. It only reads folder listings and file sizes: nothing is opened, moved or changed by mapping.
 
-- **What's counted.** Every file's size (the "Size" Explorer shows). Links and junctions aren't followed, so nothing is counted twice. OneDrive files that are online-only take no space on this PC, so they're listed apart. Folders Windows won't let you read (often system folders) are counted and named, and their size is missing from the map.
+- **What's counted.** The space each file takes on this drive (Explorer's "Size on disk" for sparse, compressed and partly-downloaded cloud files; the plain size for everything else). The map never leaves the drive you picked: a folder that is really another drive or a cloud drive is left out and named under the map, so map that drive on its own. Links and junctions aren't followed, so nothing is counted twice. OneDrive files that are online-only take no space on this PC, so they're listed apart. Folders Windows won't let you read (often system folders) are counted and named, and their size is missing from the map.
 - **A whole drive** also gets **Used, but not readable here** (space in use that the walk couldn't see: system files, other users' folders, restore points) and, if you switch it on, **Free space**.
 - **Small things are grouped.** To keep the map quick, tiles smaller than about 1/40,000 of what was mapped are grouped: a folder too small to break down shows as one tile ("Folder · 312 files, too small to break down"), and small files of one type show as "1,204 smaller files". A small folder (one project) keeps detail down to 64 KB.
 - **Colours** follow file type: videos, pictures, music, documents, archives and installers, apps and games, code and build output (everything under `node_modules`, `target`, `.venv` and similar counts as build output), system and temp, other. A folder takes the colour of its largest type.

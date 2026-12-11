@@ -1264,3 +1264,5 @@ code,
 .cf-steps__log { margin-top: 10px; font-size: 13px; }
 .cf-steps__log summary { cursor: pointer; color: var(--lk-text-secondary); padding: 4px 0; }
 .cf-steps__item:is([data-state="done"], [data-state="skipped"]) .cf-steps__actions { display: none; }
+.cf-stats--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 760px) { .cf-stats--2 { grid-template-columns: minmax(0, 1fr); } }

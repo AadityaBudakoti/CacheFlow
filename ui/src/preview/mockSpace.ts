@@ -159,6 +159,8 @@ async function walk(root: string) {
     unreadable_examples: isDrive ? ["C:\\System Volume Information"] : [],
     cloud_only: { files: 312, bytes: 2.8 * GB },
     links_skipped: isDrive ? 9 : 2,
+    other_drives: isDrive ? 1 : 0,
+    other_drive_examples: isDrive ? [`${U}\\Google Drive`] : [],
     disk,
     categories: CATS,
     seconds: isDrive ? 38.4 : 6.2,

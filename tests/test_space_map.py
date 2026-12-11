@@ -124,6 +124,37 @@ class ScanTests(unittest.TestCase):
         self.assertEqual(len(pics["children"]), 30)
         self.assertEqual(_total(r["tree"]), r["bytes"])
 
+    def test_never_leaves_the_drive(self) -> None:
+        from unittest import mock
+
+        real_stat = os.stat
+        other = str(self.root / "Videos")
+
+        def fake_stat(path, *a, **kw):
+            st = real_stat(path, *a, **kw)
+            if str(path).endswith(other) or str(path) == other:
+                return os.stat_result((st.st_mode, st.st_ino, st.st_dev + 1, *tuple(st)[3:10]))
+            return st
+
+        with mock.patch("core.space_map.os.stat", side_effect=fake_stat):
+            r = self.scan(floor=1 * MB, min_floor=1 * MB, detail=1000)
+        self.assertFalse(any(c["id"] == "Videos" for c in r["tree"]["children"]))
+        self.assertEqual(r["other_drives"], 1)
+        self.assertTrue(r["other_drive_examples"][0].endswith("Videos"))
+        self.assertEqual(r["bytes"], _total(r["tree"]))
+
+    def test_size_on_disk_for_sparse_and_cloud_files(self) -> None:
+        from unittest import mock
+
+        from core import fs_utils
+
+        st = os.stat_result((0o100644, 0, 0, 1, 0, 0, 50 * MB, 0, 0, 0))
+        self.assertEqual(fs_utils.size_on_disk("x", st), 50 * MB)  # plain file: listed size
+        with mock.patch.object(fs_utils, "get_file_attributes", return_value=fs_utils.FILE_ATTRIBUTE_SPARSE_FILE), mock.patch.object(fs_utils, "_compressed_size", return_value=3 * MB):
+            self.assertEqual(fs_utils.size_on_disk("x", st), 3 * MB)
+        with mock.patch.object(fs_utils, "get_file_attributes", return_value=fs_utils.FILE_ATTRIBUTE_COMPRESSED), mock.patch.object(fs_utils, "_compressed_size", return_value=None):
+            self.assertEqual(fs_utils.size_on_disk("x", st), 50 * MB)  # can't tell: listed size
+
     @unittest.skipIf(os.name == "nt", "symlink creation needs extra rights on Windows")
     def test_links_are_not_followed(self) -> None:
         os.symlink(self.root / "Videos", self.root / "Shortcut")

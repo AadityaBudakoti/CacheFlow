@@ -10,8 +10,9 @@ To keep the result small enough for the browser, the tree is trimmed twice:
   never sit in memory together;
 - at the end, anything smaller than 1/`DETAIL` of the total is folded the same way, and
   files below it are grouped per type ("1,204 smaller files").
-Sizes are logical file sizes (what Explorer's Properties shows as "Size"). Hard links are
-counted wherever they appear.
+Sizes are what files take on this drive: the listed size, except that sparse, compressed
+and partly-downloaded cloud files count only the space they really use ("Size on disk").
+The walk never leaves the drive it started on. Hard links are counted wherever they appear.
 """
 
 from __future__ import annotations
@@ -24,7 +25,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from core.fs_utils import is_cloud_placeholder, is_reparse_or_symlink, to_display_path, to_long_path
+from core.fs_utils import is_cloud_placeholder, is_reparse_or_symlink, size_on_disk, to_display_path, to_long_path
 from core.progress import Cancelled
 from core.readonly_audit import _classify_build_dir
 
@@ -134,9 +135,14 @@ def scan_space(
     top = _Dir(name=root_label, path=str(root_path), parent=None, in_code=False)
     unreadable_examples: list[str] = []
     stack: list[tuple[_Dir, Any]] = [(top, None)]
-    counters = {"unreadable": 0, "cloud_files": 0, "cloud_bytes": 0, "links": 0}
+    counters = {"unreadable": 0, "cloud_files": 0, "cloud_bytes": 0, "links": 0, "other_drives": 0}
+    other_drive_examples: list[str] = []
     try:
-        _walk(stack, prog, (min(min_floor, floor), floor, max(1, detail)), counters, unreadable_examples)
+        root_dev = os.stat(to_long_path(str(root_path))).st_dev
+    except OSError:
+        root_dev = None
+    try:
+        _walk(stack, prog, (min(min_floor, floor), floor, max(1, detail)), counters, unreadable_examples, root_dev, other_drive_examples)
     finally:
         # On cancel, close every directory handle still open (Windows keeps folders locked otherwise).
         for _, it in stack:
@@ -180,13 +186,23 @@ def scan_space(
         "unreadable_examples": unreadable_examples,
         "cloud_only": {"files": cloud_files, "bytes": cloud_bytes},
         "links_skipped": links,
+        "other_drives": counters["other_drives"],
+        "other_drive_examples": other_drive_examples,
         "disk": disk,
         "categories": CATEGORIES,
         "seconds": round(time.time() - started, 1),
     }
 
 
-def _walk(stack: list[tuple[_Dir, Any]], prog: SpaceProgress, floors: tuple[int, int, int], counters: dict[str, int], unreadable_examples: list[str]) -> None:
+def _walk(
+    stack: list[tuple[_Dir, Any]],
+    prog: SpaceProgress,
+    floors: tuple[int, int, int],
+    counters: dict[str, int],
+    unreadable_examples: list[str],
+    root_dev: int | None = None,
+    other_drive_examples: list[str] | None = None,
+) -> None:
     """Iterative post-order walk: (dir, iterator over its entries, or None when not opened yet).
 
     The folding floor grows with what's been found so far (total / detail, between the two
@@ -225,6 +241,18 @@ def _walk(stack: list[tuple[_Dir, Any]], prog: SpaceProgress, floors: tuple[int,
                         continue
                     if entry.is_dir(follow_symlinks=False):
                         child_path = os.path.join(d.path, entry.name)
+                        # Stay on the drive being mapped: a folder that is really another
+                        # drive (mounted there, or a cloud drive's folder) isn't counted here.
+                        if root_dev is not None:
+                            try:
+                                dev = os.stat(to_long_path(child_path), follow_symlinks=False).st_dev
+                            except OSError:
+                                dev = root_dev
+                            if dev != root_dev:
+                                counters["other_drives"] += 1
+                                if other_drive_examples is not None and len(other_drive_examples) < 5:
+                                    other_drive_examples.append(to_display_path(child_path))
+                                continue
                         build = _classify_build_dir(entry.name, Path(d.path), Path(child_path))
                         child = _Dir(
                             name=entry.name,
@@ -240,7 +268,7 @@ def _walk(stack: list[tuple[_Dir, Any]], prog: SpaceProgress, floors: tuple[int,
                         counters["cloud_files"] += 1
                         counters["cloud_bytes"] += int(st.st_size)
                         continue
-                    size = int(st.st_size)
+                    size = size_on_disk(os.path.join(d.path, entry.name), st)
                     cat = "code" if d.in_code else category_of(entry.name)
                     d.size += size
                     d.count += 1
