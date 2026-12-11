@@ -160,6 +160,8 @@ def run_app(storage: SweepStorage, script_path: Path) -> int:
 
 def self_test(storage: SweepStorage, script_path: Path, out: Path) -> int:
     """For the installer build: start the server, ask it for its status, check the window parts load."""
+    import sys
+    import urllib.error
     import urllib.request
 
     result: dict[str, Any] = {"ok": False}
@@ -170,6 +172,20 @@ def self_test(storage: SweepStorage, script_path: Path, out: Path) -> int:
         result["page_bytes"] = len(page)
         req = urllib.request.Request(f"http://127.0.0.1:{ctx.port}/api/health", headers={"X-Sweep-Token": ctx.token})
         result["health"] = json.loads(urllib.request.urlopen(req, timeout=10).read())
+        # The parts that touch the PC: a real (read-only) cache scan, drives, WSL/Docker disks.
+        result["where"] = {"exe": sys.executable, "data": str(storage.data_dir), "cwd": os.getcwd()}
+        api: dict[str, int | str] = {}
+        for path in ("/api/scan?cutoff_hours=24", "/api/space/roots", "/api/vdisk/state", "/api/tidy/state"):
+            try:
+                r = urllib.request.urlopen(
+                    urllib.request.Request(f"http://127.0.0.1:{ctx.port}{path}", headers={"X-Sweep-Token": ctx.token}), timeout=180
+                )
+                api[path] = r.status
+            except urllib.error.HTTPError as exc:
+                api[path] = exc.code
+            except Exception as exc:
+                api[path] = f"{type(exc).__name__}: {exc}"
+        result["api"] = api
         try:
             import webview  # type: ignore[import-not-found]
 
@@ -181,7 +197,7 @@ def self_test(storage: SweepStorage, script_path: Path, out: Path) -> int:
             result["webview_error"] = f"{type(exc).__name__}: {exc}"
         # The real page, not an error page: it loads CacheFlow's own script.
         result["page_has_app"] = b"/app.js" in page
-        result["ok"] = bool(result["page_has_app"]) and "webview_error" not in result
+        result["ok"] = bool(result["page_has_app"]) and "webview_error" not in result and all(v == 200 for v in api.values())
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"
     finally:

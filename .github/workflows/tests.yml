@@ -55,29 +55,51 @@ jobs:
         env:
           SWEEP_DATA_DIR: ${{ runner.temp }}\cacheflow-build-data
         run: ./packaging/build.ps1
-      - name: Install, self-test and uninstall
+      - name: Install anywhere, self-test and uninstall
         shell: pwsh
         env:
           SWEEP_DATA_DIR: ${{ runner.temp }}\cacheflow-install-data
         run: |
           $ErrorActionPreference = "Stop"
-          $setup = Get-ChildItem dist\CacheFlow-Setup-*.exe | Select-Object -First 1
-          $dir = Join-Path $env:RUNNER_TEMP "CacheFlow-installed"
-          $p = Start-Process $setup.FullName -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART","/DIR=`"$dir`"","/LOG=`"$env:RUNNER_TEMP\setup.log`"" -Wait -PassThru
-          if ($p.ExitCode) { Get-Content "$env:RUNNER_TEMP\setup.log"; throw "Setup exited with $($p.ExitCode)" }
-          if (-not (Test-Path "$dir\CacheFlow.exe")) { throw "CacheFlow.exe wasn't installed" }
-          $lnk = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs\CacheFlow.lnk"
-          if (-not (Test-Path $lnk)) { throw "No Start menu shortcut at $lnk" }
-          $uninstallKey = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Where-Object { $_.PSChildName -like "*6C3B7E2A-4F1D-4B8E-9A55-2E7C1F0D9B31*" }
-          if (-not $uninstallKey) { throw "Not listed in Installed apps (no per-user uninstall entry)" }
-          $out = Join-Path $env:RUNNER_TEMP "installed-self-test.json"
-          $t = Start-Process "$dir\CacheFlow.exe" -ArgumentList "--self-test","`"$out`"" -Wait -PassThru
-          Get-Content $out
-          if ($t.ExitCode) { throw "Installed app's self-test failed" }
-          $u = Start-Process "$dir\unins000.exe" -ArgumentList "/VERYSILENT","/SUPPRESSMSGBOXES","/NORESTART" -Wait -PassThru
-          Start-Sleep -Seconds 3
-          if (Test-Path "$dir\CacheFlow.exe") { throw "Uninstall left CacheFlow.exe behind" }
-          if (Test-Path $lnk) { throw "Uninstall left the Start menu shortcut" }
+          $setup = (Get-ChildItem dist\CacheFlow-Setup-*.exe | Select-Object -First 1).FullName
+          # The default per-user folder on C:, then a folder on another drive whose path has
+          # spaces and a non-English letter.
+          $places = @("", (Join-Path $env:RUNNER_TEMP "Apps With Spaces\Cache Flöw"))
+          $i = 0
+          foreach ($want in $places) {
+            $i++
+            $log = Join-Path $env:RUNNER_TEMP "setup-$i.log"
+            $setupArgs = @("/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/CURRENTUSER", "/LOG=`"$log`"")
+            if ($want) { $setupArgs += "/DIR=`"$want`"" }
+            $p = Start-Process $setup -ArgumentList $setupArgs -Wait -PassThru
+            if ($p.ExitCode) { Get-Content $log; throw "Setup exited with $($p.ExitCode)" }
+            $key = Get-ChildItem HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall | Where-Object { $_.PSChildName -like "*6C3B7E2A-4F1D-4B8E-9A55-2E7C1F0D9B31*" }
+            if (-not $key) { throw "Not listed in Installed apps" }
+            $dir = (Get-ItemProperty $key.PSPath).InstallLocation.TrimEnd("\")
+            if ($want -and $dir -ne $want) { throw "Installed to '$dir', not '$want'" }
+            Write-Host "Installed to $dir"
+            $programs = Join-Path $env:APPDATA "Microsoft\Windows\Start Menu\Programs"
+            foreach ($lnk in @("$programs\CacheFlow.lnk", "$programs\Uninstall CacheFlow.lnk", "$dir\Uninstall CacheFlow.lnk")) {
+              if (-not (Test-Path -LiteralPath $lnk)) { throw "Missing shortcut $lnk" }
+            }
+            $target = (New-Object -ComObject WScript.Shell).CreateShortcut("$dir\Uninstall CacheFlow.lnk").TargetPath
+            if (-not (Test-Path -LiteralPath $target)) { throw "Uninstall shortcut points nowhere ($target)" }
+            # Run the installed app from somewhere else, as a Start menu click would.
+            Push-Location $env:SystemRoot
+            $out = Join-Path $env:RUNNER_TEMP "installed-self-test-$i.json"
+            $t = Start-Process (Join-Path $dir "CacheFlow.exe") -ArgumentList "--self-test", "`"$out`"" -Wait -PassThru
+            Pop-Location
+            Get-Content -LiteralPath $out
+            if ($t.ExitCode) { throw "Installed app's self-test failed in $dir" }
+            # Uninstall the way the shortcut does.
+            $u = Start-Process $target -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART" -Wait -PassThru
+            Start-Sleep -Seconds 3
+            if (Test-Path -LiteralPath "$dir\CacheFlow.exe") { throw "Uninstall left CacheFlow.exe in $dir" }
+            if (Test-Path -LiteralPath "$programs\CacheFlow.lnk") { throw "Uninstall left the Start menu shortcut" }
+            if (Test-Path -LiteralPath "$programs\Uninstall CacheFlow.lnk") { throw "Uninstall left its own shortcut" }
+            if (-not (Test-Path -LiteralPath $env:SWEEP_DATA_DIR)) { throw "Uninstall removed CacheFlow's data folder" }
+            Write-Host "OK: $dir"
+          }
           Write-Host "Install, self-test and uninstall all worked."
       - uses: actions/upload-artifact@v7
         with:

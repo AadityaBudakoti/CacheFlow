@@ -31,7 +31,8 @@ Welcome to **CacheFlow** (`sweep`), a completely offline Windows storage cleaner
 - Zero third-party Python packages or external CDN assets required.
 
 ### Option 0: The Setup .exe
-Run `CacheFlow-Setup-<version>.exe`. It installs for your account only (no admin prompt) into `%LOCALAPPDATA%\Programs\CacheFlow` and adds **CacheFlow** to the Start menu; uninstall from **Settings › Apps › Installed apps**. Your history and Tidy journal in CacheFlow's data folder are kept when uninstalling.
+Run `CacheFlow-Setup-<version>.exe`. By default it installs for your account only (no admin prompt) into `%LOCALAPPDATA%\Programs\CacheFlow`; any folder on any drive works too, and *for all users* installs into Program Files after an admin prompt. CacheFlow keeps its data in `%LOCALAPPDATA%\CacheFlow` wherever it's installed.
+- **Uninstall:** click **Uninstall CacheFlow** in the Start menu or in the install folder, or use **Settings › Apps › Installed apps**. Windows asks once to confirm; CacheFlow is closed first if it's running. Your history and Tidy journal are kept.
 - CacheFlow opens in **its own window** (Microsoft Edge WebView2). If WebView2 isn't available it opens in your default browser, exactly as `sweep.bat` does.
 - **Closing the window stops CacheFlow.** If a clean, a Tidy run, a space map or a disk step is still running, it asks first. **Stop CacheFlow** in the page closes the window too.
 - Starting it again while it's running opens another window onto the same CacheFlow instead of a second copy.
