@@ -76,6 +76,9 @@ class Skipped:
     reason: str
 
 
+TIDY_MODES = ("both", "duplicates", "sort")
+
+
 @dataclass
 class Plan:
     id: str
@@ -86,10 +89,13 @@ class Plan:
     moves: list[MoveItem] = field(default_factory=list)
     skipped: list[Skipped] = field(default_factory=list)
     stats: dict[str, Any] = field(default_factory=dict)
+    # What the scan was asked to do: "both", "duplicates" (no sorting) or "sort" (no duplicate search).
+    mode: str = "both"
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "id": self.id,
+            "mode": self.mode,
             "target": self.target,
             "searched_elsewhere": self.searched_elsewhere,
             "created_at": self.created_at,

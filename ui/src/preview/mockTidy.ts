@@ -2,6 +2,7 @@
 import type { Api } from "../api";
 import { BUILD_FOLDERS_PLAN } from "../tidy/types";
 import type {
+  TidyMode,
   ApplyProgress,
   Decisions,
   FileAction,
@@ -239,8 +240,11 @@ function state(): TidyState {
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // ---- jobs -----------------------------------------------------------------------------------
-async function runScan(target: string, elsewhere: boolean) {
-  const phases: [ScanPhase, number][] = [["listing", 700], ...(elsewhere ? ([["searching", 1500]] as [ScanPhase, number][]) : []), ["matching", 300], ["sampling", 500], ["hashing", 1300], ["planning", 350]];
+async function runScan(target: string, elsewhere: boolean, mode: TidyMode = "both") {
+  const phases: [ScanPhase, number][] =
+    mode === "sort"
+      ? [["listing", 700], ["planning", 350]]
+      : [["listing", 700], ...(elsewhere ? ([["searching", 1500]] as [ScanPhase, number][]) : []), ["matching", 300], ["sampling", 500], ["hashing", 1300], ["planning", 350]];
   const p: ScanProgress = { phase: "listing", phases: phases.map((x) => x[0]), target_files: 0, files_seen: 0, dirs_seen: 0, current: target, files_total: 0, files_done: 0, bytes_total: 0, bytes_done: 0, cache_hits: 0, elapsed: 0 };
   job = { kind: "scan", status: "running", folder: target, progress: p };
   const t0 = Date.now();
@@ -262,7 +266,13 @@ async function runScan(target: string, elsewhere: boolean) {
       job = { ...job, progress: { ...p } };
     }
   }
-  plan = buildPlan(target, elsewhere);
+  const full = buildPlan(target, elsewhere);
+  plan =
+    mode === "both"
+      ? { ...full, mode }
+      : mode === "sort"
+        ? { ...full, mode, groups: [], stats: { ...full.stats, duplicate_groups: 0, recycle_count: 0, recycle_bytes: 0 } }
+        : { ...full, mode, moves: [], stats: { ...full.stats, move_count: 0 } };
   job = { kind: "scan", status: "done", folder: target, progress: { ...p }, result: { plan_id: plan.id } };
 }
 
@@ -442,8 +452,8 @@ export const mockTidy: Pick<Api, "tidyState" | "tidyStatus" | "tidyRun" | "tidyS
     if (!r) throw new Error("No such Tidy run.");
     return { ...r, ops: (opsByRun.get(runId) ?? []).map((o) => ({ ...o })) } as TidyRunDetail;
   },
-  async tidyScan(folder, elsewhere) {
-    return start(() => runScan(folder, elsewhere));
+  async tidyScan(folder, elsewhere, mode) {
+    return start(() => runScan(folder, elsewhere, mode));
   },
   async tidyApply(planId, decisions) {
     if (!plan || plan.id !== planId) throw new Error("That scan is out of date. Scan again before applying.");

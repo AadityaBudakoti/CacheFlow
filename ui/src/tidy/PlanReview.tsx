@@ -21,26 +21,31 @@ export function PlanReview({ plan }: { plan: TidyPlan }) {
   const v = t.view;
   const where = folderName(plan.target);
   const nothing = plan.groups.length === 0 && plan.moves.length === 0;
+  const mode = plan.mode ?? "both";
+  const dups = mode !== "sort";
+  const sorts = mode !== "duplicates";
+  const what = dups && sorts ? `No exact duplicates${plan.searched_elsewhere ? " here or elsewhere" : ""} and no loose files to sort.` : dups ? `No exact duplicates${plan.searched_elsewhere ? " here or elsewhere" : ""}.` : "No loose files to sort.";
 
   return (
     <div className="cf-stack">
-      <div className="cf-stats cf-stats--3">
-        <BytesStat label="Space you'll get back" bytes={v.recycleBytes} />
-        <StatCard glass label="Duplicate copies to recycle" value={v.recycleCount} format={{ maximumFractionDigits: 0 }} />
-        <StatCard glass label="Loose files to sort" value={v.movesActive.length} format={{ maximumFractionDigits: 0 }} />
+      <div className={`cf-stats ${dups && sorts ? "cf-stats--3" : "cf-stats--2"}`}>
+        {dups && <BytesStat label="Space you'll get back" bytes={v.recycleBytes} />}
+        {dups && <StatCard glass label="Duplicate copies to recycle" value={v.recycleCount} format={{ maximumFractionDigits: 0 }} />}
+        {sorts && <StatCard glass label="Loose files to sort" value={v.movesActive.length} format={{ maximumFractionDigits: 0 }} />}
+        {!dups && <StatCard glass label="Folders they go into" value={new Set(v.movesActive.map((m) => m.category)).size} format={{ maximumFractionDigits: 0 }} />}
       </div>
 
       {nothing ? (
         <Section>
-          <Empty title={`${where} is already tidy`} icon={<IconCheck size={28} />}>
-            No exact duplicates{plan.searched_elsewhere ? " here or elsewhere" : ""} and no loose files to sort.
+          <Empty title={dups && sorts ? `${where} is already tidy` : dups ? "No duplicates here" : "Nothing loose to sort"} icon={<IconCheck size={28} />}>
+            {what}
             {plan.stats.target_files > 0 && ` Looked at ${plural(plan.stats.target_files, "file")} in ${(plan.stats.duration_sec).toFixed(1)} s.`}
           </Empty>
         </Section>
       ) : (
         <>
-          <DuplicateSection plan={plan} />
-          <SortSection plan={plan} />
+          {dups && <DuplicateSection plan={plan} />}
+          {sorts && <SortSection plan={plan} />}
         </>
       )}
       <SkippedSection plan={plan} />
@@ -348,13 +353,17 @@ function ApplyBar({ plan }: { plan: TidyPlan }) {
     <>
       <motion.div className="cf-card lk-glass td-applybar" initial={{ y: 24, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 30 }}>
         <div className="td-applybar__sum" aria-live="polite">
-          <span>
-            <IconTrash size={16} /> <strong className="cf-num">{formatCount(v.recycleCount)}</strong> to the {binLabel}
-            <span className="cf-muted"> · {formatBytes(v.recycleBytes)}</span>
-          </span>
-          <span>
-            <IconSort size={16} /> <strong className="cf-num">{formatCount(v.movesActive.length)}</strong> to sort
-          </span>
+          {plan.mode !== "sort" && (
+            <span>
+              <IconTrash size={16} /> <strong className="cf-num">{formatCount(v.recycleCount)}</strong> to the {binLabel}
+              <span className="cf-muted"> · {formatBytes(v.recycleBytes)}</span>
+            </span>
+          )}
+          {plan.mode !== "duplicates" && (
+            <span>
+              <IconSort size={16} /> <strong className="cf-num">{formatCount(v.movesActive.length)}</strong> to sort
+            </span>
+          )}
           {v.outsideTicked > 0 && (
             <Badge tone="orange" icon={<IconWarning size={13} />}>
               {plural(v.outsideTicked, "copy", "copies")} outside {folderName(plan.target)}

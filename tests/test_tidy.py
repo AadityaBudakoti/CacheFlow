@@ -52,6 +52,30 @@ class TidyTestBase(unittest.TestCase):
 
 
 class ScanAndPlanTests(TidyTestBase):
+    def test_modes_choose_duplicates_sorting_or_both(self) -> None:
+        write(self.dl / "report.pdf", b"A" * 9000, mtime=time.time() - 100)
+        write(self.dl / "report (1).pdf", b"A" * 9000)
+        write(self.dl / "photo.jpg", b"P" * 4000)
+        write(self.other / "photo copy.jpg", b"P" * 4000)
+        both = build_plan(self.dl, self.store, [BASE / "User"])
+        self.assertEqual((both.mode, len(both.groups), len(both.moves)), ("both", 2, 3))
+        dups = build_plan(self.dl, self.store, [BASE / "User"], mode="duplicates")
+        self.assertEqual((dups.mode, len(dups.groups), dups.moves, dups.stats["move_count"]), ("duplicates", 2, [], 0))
+        sort = build_plan(self.dl, self.store, [BASE / "User"], mode="sort")
+        self.assertEqual((sort.mode, sort.groups, len(sort.moves)), ("sort", [], 3))
+        self.assertFalse(sort.searched_elsewhere)  # sorting never looks outside the folder
+        self.assertEqual(sort.stats["other_files_seen"], 0)
+        self.assertEqual(sort.to_dict()["mode"], "sort")
+
+    def test_sort_only_never_hashes(self) -> None:
+        from unittest import mock
+
+        write(self.dl / "a.txt", b"x" * 10)
+        with mock.patch("tidy.planner.find_duplicate_sets") as find:
+            plan = build_plan(self.dl, self.store, None, mode="sort")
+        find.assert_not_called()
+        self.assertEqual(len(plan.moves), 1)
+
     def test_copy_suffix_detection(self) -> None:
         for name in ("report (1).pdf", "report - Copy.pdf", "report - Copy (2).pdf", "Copy of report.pdf", "report_copy.pdf"):
             self.assertTrue(looks_like_copy(name), name)

@@ -3,7 +3,7 @@ import { useToast } from "@lib/react";
 import type { Api } from "../api";
 import { useStore } from "../store";
 import { formatBytes, formatCount, plural } from "../format";
-import { BUILD_FOLDERS_PLAN, type Decisions, type FileAction, type TidyGroup, type TidyJob, type TidyMove, type TidyPlan, type TidyRun, type TidyRunDetail, type TidyState } from "./types";
+import { BUILD_FOLDERS_PLAN, type Decisions, type FileAction, type TidyGroup, type TidyJob, type TidyMove, type TidyPlan, type TidyRun, type TidyRunDetail, type TidyState, type TidyMode } from "./types";
 
 type Overrides = Record<string, Record<string, FileAction>>;
 
@@ -28,6 +28,9 @@ interface TidyStore {
   pickFolder: () => Promise<void>;
   searchElsewhere: boolean;
   setSearchElsewhere: (on: boolean) => void;
+  /** Duplicates, sorting loose files, or both. Remembered on this PC. */
+  mode: TidyMode;
+  setMode: (m: TidyMode) => void;
 
   job: TidyJob;
   plan: TidyPlan | null;
@@ -83,6 +86,22 @@ export function TidyProvider({ api, children }: { api: Api; children: ReactNode 
   const [error, setError] = useState<string | null>(null);
   const [folder, setFolderState] = useState("");
   const [searchElsewhere, setSearchElsewhere] = useState(true);
+  const [mode, setModeState] = useState<TidyMode>(() => {
+    try {
+      const v = localStorage.getItem("cacheflow.tidyMode");
+      return v === "duplicates" || v === "sort" ? v : "both";
+    } catch {
+      return "both";
+    }
+  });
+  const setMode = useCallback((m: TidyMode) => {
+    setModeState(m);
+    try {
+      localStorage.setItem("cacheflow.tidyMode", m);
+    } catch {
+      /* private window: just for this visit */
+    }
+  }, []);
   const [job, setJob] = useState<TidyJob>(IDLE);
   const [overrides, setOverrides] = useState<Overrides>({});
   const [skipMoves, setSkipMoves] = useState<Set<string>>(new Set());
@@ -224,7 +243,10 @@ export function TidyProvider({ api, children }: { api: Api; children: ReactNode 
     }
   }, [api, folder, toast]);
 
-  const scan = useCallback(() => run(() => api.tidyScan(folder, searchElsewhere), "Couldn't start the scan"), [api, folder, run, searchElsewhere]);
+  const scan = useCallback(
+    () => run(() => api.tidyScan(folder, mode !== "sort" && searchElsewhere, mode), "Couldn't start the scan"),
+    [api, folder, run, searchElsewhere, mode],
+  );
   const cancel = useCallback(async () => {
     try {
       await api.tidyCancel();
@@ -377,6 +399,8 @@ export function TidyProvider({ api, children }: { api: Api; children: ReactNode 
       pickFolder,
       searchElsewhere,
       setSearchElsewhere,
+      mode,
+      setMode,
       job,
       plan,
       scan,
@@ -401,7 +425,7 @@ export function TidyProvider({ api, children }: { api: Api; children: ReactNode 
       loadRun,
       refresh,
     }),
-    [state, loading, error, folder, setFolder, pickFolder, searchElsewhere, job, plan, scan, cancel, discard, view, setKeeper, setRecycle, setMove, setCategory, skipMoves, resetChoices, apply, lastRun, undo, recycleBuilds, lastBuildRun, recover, runDetail, loadRun, refresh],
+    [state, loading, error, folder, setFolder, pickFolder, searchElsewhere, mode, setMode, job, plan, scan, cancel, discard, view, setKeeper, setRecycle, setMove, setCategory, skipMoves, resetChoices, apply, lastRun, undo, recycleBuilds, lastBuildRun, recover, runDetail, loadRun, refresh],
   );
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

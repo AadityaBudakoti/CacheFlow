@@ -159,6 +159,7 @@ def build_plan(
     state: ScanState | None = None,
     cancel: threading.Event | None = None,
     on_progress: Callable[[], None] | None = None,
+    mode: str = "both",
 ) -> Plan:
     """Scan `target` (and optionally `reference_roots`) and return a reviewable plan.
 
@@ -174,6 +175,11 @@ def build_plan(
     if on_progress:
         on_progress()
 
+    find_dups = mode in ("both", "duplicates")
+    sort_loose = mode in ("both", "sort")
+    if not find_dups:
+        reference_roots = None  # sorting alone never looks outside the folder
+
     ref_files: list[LightFile] = []
     if reference_roots:
         state.phase = "searching"
@@ -188,7 +194,8 @@ def build_plan(
         if on_progress:
             on_progress()
 
-    sets = find_duplicate_sets(target_files + ref_files, store, state.hashing, cancel, phase_tick)
+    # Sorting alone skips hashing entirely, so it's quick even on a big folder.
+    sets = find_duplicate_sets(target_files + ref_files, store, state.hashing, cancel, phase_tick) if find_dups else []
 
     state.phase = "planning"
     if on_progress:
@@ -202,7 +209,7 @@ def build_plan(
     # keeps that copy instead, it still gets sorted. Apply skips moves of recycled files.
     recycled = {os.path.normcase(f.path) for g in groups for f in g.files if f.action == "recycle"}
     loose = [f for f in target_files if f.depth == 0]
-    moves = _plan_moves(target, loose, skipped)
+    moves = _plan_moves(target, loose, skipped) if sort_loose else []
 
     stats = {
         "target_files": len(target_files),
@@ -224,4 +231,5 @@ def build_plan(
         moves=moves,
         skipped=skipped,
         stats=stats,
+        mode=mode,
     )

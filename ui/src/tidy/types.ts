@@ -36,8 +36,12 @@ export interface TidyMove {
   renamed: boolean;
 }
 
+/** What a Tidy scan does: find duplicates, sort loose files into folders, or both. */
+export type TidyMode = "both" | "duplicates" | "sort";
+
 export interface TidyPlan {
   id: string;
+  mode?: TidyMode;
   target: string;
   searched_elsewhere: boolean;
   created_at: string;

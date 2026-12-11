@@ -153,7 +153,10 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                     folder = body.get("folder")
                     if not isinstance(folder, str) or not folder.strip():
                         raise DecisionError("Choose a folder first.")
-                    job = tidy.start_scan(folder, bool(body.get("search_elsewhere", True)))
+                    mode = body.get("mode", "both")
+                    if not isinstance(mode, str):
+                        raise DecisionError("Choose what Tidy should do: duplicates, sorting, or both.")
+                    job = tidy.start_scan(folder, bool(body.get("search_elsewhere", True)), mode)
                 elif path == "/api/tidy/apply":
                     plan_id = body.get("plan_id")
                     decisions = body.get("decisions") or {}

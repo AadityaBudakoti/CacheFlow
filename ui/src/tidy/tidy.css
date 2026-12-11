@@ -716,3 +716,8 @@
   .td-step[data-state="active"] .td-step__dot { animation: none; }
   .td-chev, .td-file, .td-cat { transition: none; }
 }
+
+/* What to do: duplicates, sorting or both */
+.td-folder__mode { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.td-folder__label { font-size: 13.5px; font-weight: 600; color: var(--lk-text-secondary); }
+.td-folder__hint { flex: 1 0 100%; margin: 0; font-size: 13px; color: var(--lk-text-secondary); }

@@ -1,6 +1,7 @@
 import { Button, SegmentedControl, Switch, Tooltip } from "@lib/react";
 import { motion } from "motion/react";
 import { useTidy } from "./store";
+import type { TidyMode } from "./types";
 import { IconFolder, IconSearch, IconShield } from "../components/icons";
 
 export function FolderCard() {
@@ -48,8 +49,31 @@ export function FolderCard() {
           </span>
         </motion.div>
 
+        <div className="td-folder__row td-folder__mode">
+          <span className="td-folder__label" aria-hidden="true">
+            What to do
+          </span>
+          <SegmentedControl
+            aria-label="What to do"
+            value={t.mode}
+            onValueChange={(v) => t.setMode(v as TidyMode)}
+            options={[
+              { value: "both", label: "Both", disabled: busy },
+              { value: "duplicates", label: "Find duplicates", disabled: busy },
+              { value: "sort", label: "Sort loose files", disabled: busy },
+            ]}
+          />
+          <p className="td-folder__hint">
+            {t.mode === "sort"
+              ? "Puts files sitting loose in this folder into Documents, Images, Installers and so on. No duplicate search, so it's quick."
+              : t.mode === "duplicates"
+                ? "Finds exact copies and sends the extras to the Recycle Bin. Loose files stay where they are."
+                : "Finds exact copies, then sorts the loose files into folders."}
+          </p>
+        </div>
+
         <div className="td-folder__row td-folder__row--split">
-          <Switch checked={t.searchElsewhere} onCheckedChange={t.setSearchElsewhere} disabled={busy}>
+          <Switch checked={t.mode !== "sort" && t.searchElsewhere} onCheckedChange={t.setSearchElsewhere} disabled={busy || t.mode === "sort"}>
             <span className="td-switch-label">
               Also find copies in my other folders
               <Tooltip label="Looks across your drives (not Windows, Program Files or app data) for files that are exactly the same as ones in this folder. Only copies in this folder are recycled unless you tick others.">

@@ -165,6 +165,10 @@ function SpaceView({ r }: { r: SpaceResult }) {
   const notes: string[] = [];
   if (r.unreadable) notes.push(`${plural(r.unreadable, "folder")} couldn't be read (often system folders): their size isn't counted.`);
   if (r.cloud_only.files) notes.push(`${plural(r.cloud_only.files, "cloud-only file")} (${formatBytes(r.cloud_only.bytes)}) aren't on this PC and take no space here.`);
+  if (r.other_drives)
+    notes.push(
+      `${plural(r.other_drives, "folder")} that ${r.other_drives === 1 ? "is" : "are"} really another drive ${r.other_drives === 1 ? "was" : "were"} left out${r.other_drive_examples?.length ? ` (${r.other_drive_examples.slice(0, 2).join(", ")})` : ""}. Map that drive on its own.`,
+    );
   if (r.links_skipped) notes.push(`${plural(r.links_skipped, "link")} to other places were skipped so nothing is counted twice.`);
 
   return (
