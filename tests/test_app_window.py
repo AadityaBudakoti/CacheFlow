@@ -89,7 +89,7 @@ class AppWindowTests(unittest.TestCase):
         out = BASE / "self-test.json"
         code = app_window.self_test(self.storage, Path("sweep.py"), out)
         data = json.loads(out.read_text(encoding="utf-8"))
-        self.assertGreater(data["page_bytes"], 1000)
+        self.assertTrue(data["page_has_app"])
         self.assertIn("health", data)
         try:
             import webview  # noqa: F401

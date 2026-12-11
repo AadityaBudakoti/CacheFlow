@@ -179,7 +179,9 @@ def self_test(storage: SweepStorage, script_path: Path, out: Path) -> int:
             result["winforms"] = True
         except Exception as exc:
             result["webview_error"] = f"{type(exc).__name__}: {exc}"
-        result["ok"] = result["page_bytes"] > 1000 and "webview_error" not in result
+        # The real page, not an error page: it loads CacheFlow's own script.
+        result["page_has_app"] = b"/app.js" in page
+        result["ok"] = bool(result["page_has_app"]) and "webview_error" not in result
     except Exception as exc:
         result["error"] = f"{type(exc).__name__}: {exc}"
     finally:
