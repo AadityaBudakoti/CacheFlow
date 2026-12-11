@@ -11,9 +11,11 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from core.config import DEFAULT_AGE_HOURS, TargetDefinition
-from core.progress import Progress
+from core.progress import Cancelled, Progress
 from core.tools import find_tool, iter_unshared_files
 from core.fs_utils import (
+    safe_exists,
+    safe_is_dir,
     effective_timestamp,
     is_cloud_placeholder,
     is_reparse_or_symlink,
@@ -88,7 +90,7 @@ def iter_target_files(
     """
     if target.kind == "glob_files":
         for root in target.paths:
-            if not root.is_dir():
+            if not safe_is_dir(root):
                 continue
             try:
                 with os.scandir(to_long_path(root)) as it:
@@ -115,7 +117,7 @@ def iter_target_files(
         return
 
     for root in target.paths:
-        if not root.is_dir():
+        if not safe_is_dir(root):
             continue
         stack: list[str] = [to_long_path(root)]
         while stack:
@@ -198,107 +200,129 @@ def scan_targets(
             progress.finish_target(asdict(r))
 
     for target in targets:
-        if progress is not None:
-            progress.start_target(target.id, target.name, target.tier)
-        if target.kind == "recycle_bin":
-            res = _scan_recycle_bin(target)
-            results.append(res)
-            total_bytes += res.reclaimable_bytes
-            total_files += res.reclaimable_files
-            _done(res)
-            continue
+        before = len(results)
+        try:
+            if progress is not None:
+                progress.start_target(target.id, target.name, target.tier)
+            if target.kind == "recycle_bin":
+                res = _scan_recycle_bin(target)
+                results.append(res)
+                total_bytes += res.reclaimable_bytes
+                total_files += res.reclaimable_files
+                _done(res)
+                continue
 
-        existing_paths = [to_display_path(p) for p in target.paths if p.exists()]
-        res = TargetScanResult(
-            id=target.id,
-            name=target.name,
-            tier=target.tier,
-            description=target.description,
-            requires_admin=target.requires_admin,
-            respect_age_filter=target.respect_age_filter,
-            default_selected=target.default_selected,
-            paths=existing_paths,
-        )
+            existing_paths = [to_display_path(p) for p in target.paths if safe_exists(p)]
+            res = TargetScanResult(
+                id=target.id,
+                name=target.name,
+                tier=target.tier,
+                description=target.description,
+                requires_admin=target.requires_admin,
+                respect_age_filter=target.respect_age_filter,
+                default_selected=target.default_selected,
+                paths=existing_paths,
+            )
 
-        needs_elevation = target.requires_admin and not is_admin
+            needs_elevation = target.requires_admin and not is_admin
 
-        if not existing_paths:
-            res.status = "missing"
-            results.append(res)
-            _done(res)
-            continue
-
-        if target.kind == "tool_prune":
-            # Hard-linked store: only files no project links to can be freed, and only
-            # the tool itself may remove them. No tool, nothing CacheFlow can do here.
-            if find_tool(target.tool or "", target.tool_candidates, env=env) is None:
+            if not existing_paths:
                 res.status = "missing"
                 results.append(res)
                 _done(res)
                 continue
-            for _, size in iter_unshared_files([p for p in target.paths if p.is_dir()]):
+
+            if target.kind == "tool_prune":
+                # Hard-linked store: only files no project links to can be freed, and only
+                # the tool itself may remove them. No tool, nothing CacheFlow can do here.
+                if find_tool(target.tool or "", target.tool_candidates, env=env) is None:
+                    res.status = "missing"
+                    results.append(res)
+                    _done(res)
+                    continue
+                for _, size in iter_unshared_files([p for p in target.paths if safe_is_dir(p)]):
+                    if progress is not None:
+                        progress.tick(res.reclaimable_files, res.reclaimable_bytes)
+                    res.reclaimable_files += 1
+                    res.reclaimable_bytes += size
+                res.status = "ready" if res.reclaimable_files else "empty"
+                results.append(res)
+                total_bytes += res.reclaimable_bytes
+                total_files += res.reclaimable_files
+                _done(res)
+                continue
+
+            for file_path, st, denied_delta in iter_target_files(target):
                 if progress is not None:
+                    # Counts lag one file behind; also where a long walk notices a cancel.
                     progress.tick(res.reclaimable_files, res.reclaimable_bytes)
+                if denied_delta:
+                    res.access_denied_dirs += denied_delta
+                    continue
+                if st is None:
+                    continue
+                if target.id == "user_temp" and is_system_marked(st):
+                    res.skipped_system_files += 1
+                    continue
+
+                size = max(0, int(st.st_size))
+                if target.respect_age_filter and cutoff_hours > 0:
+                    if effective_timestamp(st) >= cutoff_ts:
+                        res.skipped_recent_files += 1
+                        res.skipped_recent_bytes += size
+                        continue
+
                 res.reclaimable_files += 1
                 res.reclaimable_bytes += size
-            res.status = "ready" if res.reclaimable_files else "empty"
+
+            if target.process_names and res.reclaimable_bytes > 0:
+                if any(proc.lower() in running_procs for proc in target.process_names):
+                    label = target.app_label or target.name
+                    res.running_app_hint = f"{label} is open — some cache files may be locked until closed."
+
+            # Sizes are measured read-only even without admin; folders the user can't
+            # list are reported as partial so the UI can say "at least X".
+            res.size_is_partial = res.access_denied_dirs > 0
+            if needs_elevation:
+                res.status = "requires_elevation"
+                results.append(res)
+                total_elevation_bytes += res.reclaimable_bytes
+                total_elevation_files += res.reclaimable_files
+                _done(res)
+                continue
+            if res.access_denied_dirs > 0 and res.reclaimable_files == 0:
+                res.status = "requires_elevation" if target.requires_admin else "partial"
+            elif res.reclaimable_files > 0:
+                res.status = "ready"
+            else:
+                res.status = "empty"
+
             results.append(res)
             total_bytes += res.reclaimable_bytes
             total_files += res.reclaimable_files
+            total_recent_bytes += res.skipped_recent_bytes
+            total_recent_files += res.skipped_recent_files
             _done(res)
-            continue
-
-        for file_path, st, denied_delta in iter_target_files(target):
-            if progress is not None:
-                # Counts lag one file behind; also where a long walk notices a cancel.
-                progress.tick(res.reclaimable_files, res.reclaimable_bytes)
-            if denied_delta:
-                res.access_denied_dirs += denied_delta
-                continue
-            if st is None:
-                continue
-            if target.id == "user_temp" and is_system_marked(st):
-                res.skipped_system_files += 1
-                continue
-
-            size = max(0, int(st.st_size))
-            if target.respect_age_filter and cutoff_hours > 0:
-                if effective_timestamp(st) >= cutoff_ts:
-                    res.skipped_recent_files += 1
-                    res.skipped_recent_bytes += size
-                    continue
-
-            res.reclaimable_files += 1
-            res.reclaimable_bytes += size
-
-        if target.process_names and res.reclaimable_bytes > 0:
-            if any(proc.lower() in running_procs for proc in target.process_names):
-                label = target.app_label or target.name
-                res.running_app_hint = f"{label} is open — some cache files may be locked until closed."
-
-        # Sizes are measured read-only even without admin; folders the user can't
-        # list are reported as partial so the UI can say "at least X".
-        res.size_is_partial = res.access_denied_dirs > 0
-        if needs_elevation:
-            res.status = "requires_elevation"
+        except Cancelled:
+            raise
+        except Exception:
+            # One target Windows won't let us read (a system service's cache, say) must not
+            # stop the whole scan: show it as locked and carry on with the rest.
+            del results[before:]
+            res = TargetScanResult(
+                id=target.id,
+                name=target.name,
+                tier=target.tier,
+                description=target.description,
+                requires_admin=target.requires_admin,
+                respect_age_filter=target.respect_age_filter,
+                default_selected=target.default_selected,
+                access_denied_dirs=1,
+                status="requires_elevation" if target.requires_admin else "partial",
+                size_is_partial=True,
+            )
             results.append(res)
-            total_elevation_bytes += res.reclaimable_bytes
-            total_elevation_files += res.reclaimable_files
             _done(res)
-            continue
-        if res.access_denied_dirs > 0 and res.reclaimable_files == 0:
-            res.status = "requires_elevation" if target.requires_admin else "partial"
-        elif res.reclaimable_files > 0:
-            res.status = "ready"
-        else:
-            res.status = "empty"
-
-        results.append(res)
-        total_bytes += res.reclaimable_bytes
-        total_files += res.reclaimable_files
-        total_recent_bytes += res.skipped_recent_bytes
-        total_recent_files += res.skipped_recent_files
-        _done(res)
 
     return ScanReport(
         cutoff_hours=cutoff_hours,
