@@ -12,7 +12,8 @@ from typing import Any
 from core.vdisk import VDiskError, VDiskService, default_backup_path, diskpart_script, discover
 
 BASE = Path(__file__).resolve().parent / "_tmp_vdisk"
-GB = 2**30
+# Fake disk files stay small: on Windows a truncated file is really written out.
+GB = 2**20
 
 
 class FakeSystem:
@@ -76,7 +77,7 @@ def _vhd(path: Path, size: int) -> Path:
 class VDiskTests(unittest.TestCase):
     def setUp(self) -> None:
         shutil.rmtree(BASE, ignore_errors=True)
-        BASE.mkdir(parents=True)
+        BASE.mkdir(parents=True, exist_ok=True)
         self.sys = FakeSystem(BASE)
         self.ubuntu = _vhd(BASE / "pkgs" / "Ubuntu" / "LocalState" / "ext4.vhdx", 3 * GB)
         self.docker = _vhd(BASE / "LAD" / "Docker" / "wsl" / "disk" / "docker_data.vhdx", 5 * GB)
@@ -270,7 +271,7 @@ class VDiskHttpTests(unittest.TestCase):
         from web.server import create_server
 
         shutil.rmtree(BASE, ignore_errors=True)
-        BASE.mkdir(parents=True)
+        BASE.mkdir(parents=True, exist_ok=True)
         self.httpd, self.ctx = create_server(storage=SweepStorage(data_dir=BASE / "data"), script_path=Path("sweep.py"), port=0)
         self.sys = FakeSystem(BASE)
         _vhd(BASE / "LAD" / "Docker" / "wsl" / "disk" / "docker_data.vhdx", GB)
