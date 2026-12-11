@@ -192,8 +192,10 @@ def launch_elevated_worker(
     """Invoke a short-lived elevated worker via UAC and wait for completion."""
     if os.name != "nt":
         return (False, "Elevation is only supported on Windows.")
+    # In the installed app the .exe is both interpreter and script: pass only the arguments.
+    frozen = os.path.normcase(os.path.abspath(str(script_path))) == os.path.normcase(os.path.abspath(str(python_exe)))
     params = subprocess.list2cmdline(
-        [str(script_path), "--exec-plan", str(plan_path), "--result-out", str(result_path)]
+        ([] if frozen else [str(script_path)]) + ["--exec-plan", str(plan_path), "--result-out", str(result_path)]
     )
     sei = SHELLEXECUTEINFOW()
     sei.cbSize = ctypes.sizeof(SHELLEXECUTEINFOW)

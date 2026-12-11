@@ -25,3 +25,6 @@ htmlcov/
 # OS metadata
 .DS_Store
 Thumbs.db
+
+# Installer build environment
+.build-venv/

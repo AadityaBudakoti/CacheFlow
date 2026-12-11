@@ -24,6 +24,16 @@ A **100% offline Windows storage cleaner, Recycle-Bin-safe duplicate finder and 
 
 ## Quick Start
 
+### Install with the setup .exe (no Python needed)
+
+The setup installs CacheFlow for your Windows account only (no admin prompt) into `%LOCALAPPDATA%\Programs\CacheFlow`, with a Start menu shortcut and an uninstaller under **Settings › Apps › Installed apps**. CacheFlow then opens in its own window, which uses Microsoft Edge WebView2 (already part of Windows 11 and most Windows 10 PCs); without it, CacheFlow opens in your browser instead. Closing the window stops CacheFlow, after asking first if something is still running.
+
+The setup .exe isn't code-signed yet, so the first time you run it Windows SmartScreen may show **"Windows protected your PC"**. Choose **More info**, check the publisher line says *Unknown publisher* and the file is the one you downloaded, then **Run anyway**.
+
+To build it yourself on Windows (Python 3.11+ and [Inno Setup](https://jrsoftware.org/isdl.php) 6.3+): `powershell -ExecutionPolicy Bypass -File packaging\build.ps1`. The setup .exe lands in `dist\`. Every push also builds one on GitHub as a test download (Actions › the run › *CacheFlow-Setup*), installs it, checks it starts, and uninstalls it.
+
+### Or run from source
+
 ### 1. Prerequisites
 - **Windows 10 / 11**
 - **Python 3.11+** (`python` or `py -3` on PATH)
