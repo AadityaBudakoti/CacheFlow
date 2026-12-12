@@ -20,7 +20,7 @@ This guide goes through each part of CacheFlow, lists every location it can clea
 
 ## 1. Installing and uninstalling
 
-Run `CacheFlow-Setup-<version>.exe`. You need Windows 10 or 11.
+Download `CacheFlow-Setup-<version>.exe` from the [latest release](https://github.com/AadityaBudakoti/CacheFlow/releases/latest) and run it. You need Windows 10 or 11.
 
 - By default it installs for your account only, into `%LOCALAPPDATA%\Programs\CacheFlow`, without asking for admin rights.
 - You can pick any other folder on any drive. Choosing *for all users* installs into Program Files and asks for admin rights once.

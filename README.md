@@ -6,7 +6,7 @@ Anything that isn't a cache goes to the Recycle Bin, and those changes can be un
 
 ## Download
 
-Get the latest `CacheFlow-Setup-<version>.exe` and run it. It installs for your Windows account only, so no admin prompt, into `%LOCALAPPDATA%\Programs\CacheFlow`. You can choose another folder or drive during setup, or install for all users.
+Download `CacheFlow-Setup-<version>.exe` from the [latest release](https://github.com/AadityaBudakoti/CacheFlow/releases/latest) and run it. It installs for your Windows account only, so no admin prompt, into `%LOCALAPPDATA%\Programs\CacheFlow`. You can choose another folder or drive during setup, or install for all users.
 
 The installer isn't code-signed yet. The first time you run it, Windows SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 
@@ -72,7 +72,16 @@ To build the installer you also need [Inno Setup](https://jrsoftware.org/isdl.ph
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 ```
 
-The setup file is written to `dist\`. GitHub Actions builds one on every push, installs it into two different folders, runs a self-test, and uninstalls it again. The result is attached to the run as `CacheFlow-Setup`.
+The setup file is written to `dist\`. GitHub Actions builds one on every push, installs it into two different folders, runs a self-test, and uninstalls it again.
+
+To publish a release, set the version in `pyproject.toml`, then push a tag with the same number:
+
+```powershell
+git tag v0.1.0
+git push origin v0.1.0
+```
+
+The release workflow builds the installer and attaches it to a new GitHub Release.
 
 ### The interface
 

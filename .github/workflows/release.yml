@@ -1,0 +1,47 @@
+name: release
+
+# Pushing a version tag (for example v0.1.0) builds the setup .exe and publishes it as a
+# GitHub Release with that version.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - name: Install Inno Setup if missing
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup --no-progress -y
+          }
+      - name: Build the setup .exe
+        shell: pwsh
+        env:
+          SWEEP_DATA_DIR: ${{ runner.temp }}\cacheflow-build-data
+        run: ./packaging/build.ps1 -Version ("${{ github.ref_name }}".TrimStart("v"))
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $version = "${{ github.ref_name }}".TrimStart("v")
+          $setup = "dist\CacheFlow-Setup-$version.exe"
+          if (-not (Test-Path $setup)) { throw "Missing $setup" }
+          @"
+          Download **CacheFlow-Setup-$version.exe** below and run it. It installs for your Windows account without an admin prompt; you can pick another folder or drive during setup.
+
+          The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**.
+
+          To uninstall, use **Uninstall CacheFlow** in the Start menu or in the install folder. Your history is kept.
+          "@ | Set-Content -Encoding utf8 notes.md
+          gh release create "${{ github.ref_name }}" $setup --title "CacheFlow $version" --notes-file notes.md --generate-notes
