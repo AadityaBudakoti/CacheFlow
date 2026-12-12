@@ -1,99 +1,92 @@
-# CacheFlow (`sweep`)
+# CacheFlow
 
-A **100% offline Windows storage cleaner, Recycle-Bin-safe duplicate finder and folder tidier, `Downloads`/build-folder explorer, and user-data inventory tracker** built purely on the Python standard library (zero external dependencies, zero cloud calls).
+CacheFlow is a Windows app for getting disk space back. It clears temp files and app caches, finds duplicate files, shows what's filling a drive, and shrinks WSL and Docker disk files. It runs entirely on your PC: no account, no network calls, no telemetry.
 
-> For the complete walkthrough—including Web UI screenshots/workflows, every CLI flag, all 19 cleanable targets, safety guardrails, UAC elevation flow, and troubleshooting—read the **[Comprehensive User Guide](GUIDE.md)**.
+Anything that isn't a cache goes to the Recycle Bin, and those changes can be undone from the app.
 
----
+## Download
 
-## Key Features
+Get the latest `CacheFlow-Setup-<version>.exe` and run it. It installs for your Windows account only, so no admin prompt, into `%LOCALAPPDATA%\Programs\CacheFlow`. You can choose another folder or drive during setup, or install for all users.
 
-- **Zero-Friction Local Web UI + Short CLI:** Double-click `sweep.bat` or run `sweep` with no arguments to launch and auto-open the browser dashboard at `127.0.0.1`. Use `sweep /commands` anytime in a terminal for the quick command sheet.
-- **Direct Permanent Deletion for Caches & `%TEMP%`:** Never stages temporary files back into the Recycle Bin; queries and empties the Recycle Bin natively via Win32 `SHQueryRecycleBinW` / `SHEmptyRecycleBinW`.
-- **Configurable Temp Recency Guard:** Presets (`24h` default, `48h`, `7 days`, `30 days`, `0h`) plus custom hours, evaluated against `max(st_mtime, st_ctime)` so recently extracted files with old embedded timestamps are protected.
-- **Strict Lock-Skipping & Read-Only Retry:** Automatically clears `FILE_ATTRIBUTE_READONLY` (`WinError 5`) once, skips `FILE_ATTRIBUTE_SYSTEM` markers in `%TEMP%`, and safely skips open/locked files (`WinError 32`) with helpful hints (e.g., *"Close Chrome and re-run to reclaim..."*) without killing processes or Windows services.
-- **Optional Least-Privilege UAC Mode:** The dashboard runs as a standard user; Admin-only Tier 2 Windows caches run in a short-lived elevated worker validated strictly against compiled-in Target IDs.
-- **Tidy: Duplicates & Folder Sorting (`tidy`) — never deletes:** Finds byte-identical copies of files in a folder (Downloads, Desktop, Documents or any folder you pick) inside it *and* across your other folders, using size → 8 KB head/tail sample → full SHA-256 with a cache, so repeat scans only re-read changed files. Duplicates go to the **Recycle Bin**, loose files are sorted into `Documents`, `Images`, `Installers`, `Archives`, `Media` and `Code & Data`, and every run is journaled so any of the last 10 can be **undone** — even after the Recycle Bin is emptied, by re-creating the file from the verified copy you kept. A test fails the build if Tidy's code ever reaches for a delete API.
-- **Explorer (`audit`):** Lists `Downloads` (old installers/archives and largest files, read-only) and validated developer build folders (`target/` with sibling `Cargo.toml`, `node_modules/` with `package.json`, `.venv` with `pyvenv.cfg`, `__pycache__`, `.NET` `bin`/`obj`) with **Last used** and one-click Reveal in File Explorer. Build folders you tick go to the **Recycle Bin** (never deleted), skipping any whose project was used in the last 14 days, and can be undone.
-- **Space map:** A zoomable treemap of any drive or folder, coloured by file type: bigger tile, more space. Live progress while it reads, one click to show any tile in File Explorer, and build folders can go to the Recycle Bin from the map (with undo). Read-only otherwise; links aren't followed and online-only OneDrive files aren't counted.
-- **Shrink WSL and Docker disks:** Finds the `.vhdx` disk files of WSL 2 distros and Docker Desktop and walks you through getting their space back: remove unused Docker images and build cache (containers and volumes kept) or back up a distro with `wsl --export`, stop WSL, then compact with `diskpart` behind an admin prompt. Works on Windows Home; every step runs only when you click it.
-- **More developer caches:** Yarn, pnpm, Gradle, Maven, NuGet, Go and conda join pip, uv, Cargo and npm. pnpm and conda are cleaned with their own commands so hard-linked projects and environments never break.
-- **Prompted First-Run Machine Sweep (`inventory`):** Opt-in baseline scan of user-saved data (`Images`, `Audio`, `Video`, `Documents`, `Archives`, `.env` locations) across fixed drives while excluding `Windows`, `Program Files`, `AppData`, dev internals, and OneDrive cloud placeholders.
+The installer isn't code-signed yet. The first time you run it, Windows SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 
----
+CacheFlow opens in its own window. It needs Microsoft Edge WebView2, which comes with Windows 11 and almost every Windows 10 PC; if it's missing, CacheFlow opens in your browser instead.
 
-## Quick Start
+To uninstall, click **Uninstall CacheFlow** in the Start menu or in the folder you installed to. You can also use Settings > Apps > Installed apps. Your history is kept in `%LOCALAPPDATA%\CacheFlow` in case you reinstall.
 
-### Install with the setup .exe (no Python needed)
+## What it does
 
-The setup installs CacheFlow for your Windows account only (no admin prompt) into `%LOCALAPPDATA%\Programs\CacheFlow` by default; you can pick any folder on any drive, or *for all users* (Program Files, admin prompt). To remove it, click **Uninstall CacheFlow** in the Start menu or in the folder you installed to (or use **Settings › Apps › Installed apps**). Your CacheFlow history is kept. CacheFlow then opens in its own window, which uses Microsoft Edge WebView2 (already part of Windows 11 and most Windows 10 PCs); without it, CacheFlow opens in your browser instead. Closing the window stops CacheFlow, after asking first if something is still running.
+**Clean.** Measures and clears temp folders, the Recycle Bin, crash dumps, Windows caches (thumbnails, Windows Update downloads, Delivery Optimization, error reports), browser and app caches (Chrome, Edge, Brave, Firefox, VS Code, Discord, GPU shader caches) and developer caches (pip, uv, Cargo, npm, Yarn, pnpm, Gradle, Maven, NuGet, Go, conda).
+- You see every target and its size before anything is deleted.
+- Temp files newer than 24 hours are kept by default.
+- Files an open app is using are skipped, with a note on which app to close.
+- Windows system caches need admin rights. Windows asks once, and only when you've picked one.
 
-The setup .exe isn't code-signed yet, so the first time you run it Windows SmartScreen may show **"Windows protected your PC"**. Choose **More info**, check the publisher line says *Unknown publisher* and the file is the one you downloaded, then **Run anyway**.
+**Tidy.** Pick a folder such as Downloads and choose what to do:
+- **Find duplicates.** Finds exact copies, optionally across your other folders too, and sends the extras to the Recycle Bin.
+- **Sort loose files.** Moves the files sitting in the folder into Documents, Images, Installers, Archives, Media and Code & Data.
+- **Both.** Does the two together.
 
-To build it yourself on Windows (Python 3.11+ and [Inno Setup](https://jrsoftware.org/isdl.php) 6.3+): `powershell -ExecutionPolicy Bypass -File packaging\build.ps1`. The setup .exe lands in `dist\`. Every push also builds one on GitHub as a test download (Actions › the run › *CacheFlow-Setup*), installs it, checks it starts, and uninstalls it.
+You review the plan before it runs, and each of the last 10 runs can be undone.
 
-### Or run from source
+**Explorer.** Lists project build folders (`node_modules`, Rust `target`, Python `.venv`, .NET `bin`/`obj`, `__pycache__`) with their size and when the project was last used. Tick the ones you're done with to send them to the Recycle Bin. Projects used in the last 14 days are left alone. It also lists old installers and the largest files in Downloads.
 
-### 1. Prerequisites
-- **Windows 10 / 11**
-- **Python 3.11+** (`python` or `py -3` on PATH)
+**Space map.** A treemap of any drive or folder: the bigger the tile, the more space it takes. Tiles are coloured by file type, and you double-click a folder to go into it.
+- It counts the space files actually take on disk, so online-only OneDrive files count as nothing.
+- It stays on the drive you picked; a folder that's really another drive is skipped and named under the map.
+- From any tile you can open the folder in File Explorer, or recycle a build folder.
 
-### 2. Clone & Run Immediately (No `pip install` Required)
+**WSL and Docker disks.** WSL distros and Docker Desktop keep their files in `.vhdx` disk files that grow but never shrink by themselves. CacheFlow finds them and walks you through getting the space back, one click per step:
+1. Remove unused Docker images and build cache, or back up a WSL distro.
+2. Stop WSL.
+3. Compact the file with diskpart, after a Windows admin prompt.
+
+This works on Windows Home and Pro.
+
+**Inventory and history.** An optional count of your pictures, videos, music, documents, archives and `.env` files across your drives, compared over time. `.env` files are counted, never opened. There's also a log of every cleanup and how much it freed.
+
+## What it won't do
+
+- Close your apps or stop Windows services.
+- Follow links or junctions into other folders.
+- Touch browser cookies, history, saved passwords or bookmarks; only cache folders.
+- Delete anything outside the cache targets. Tidy, Explorer and the Space map only use the Recycle Bin.
+- Turn on WSL's "sparse" disk mode, which can corrupt data.
+
+The [user guide](GUIDE.md) covers each tab, the full list of cache locations, and how the safety checks work.
+
+## Building from source
+
+You need Windows 10 or 11 and Python 3.11 or newer. The backend only uses Python's standard library; the app window adds `pywebview`.
 
 ```powershell
 git clone https://github.com/AadityaBudakoti/CacheFlow.git
 cd CacheFlow
-.\sweep.bat
+pip install "pywebview>=5,<7"     # optional: without it CacheFlow opens in your browser
+python cacheflow_app.py
 ```
 
-Running `.\sweep.bat` (or double-clicking `sweep.bat` in File Explorer) starts the local server on a free `127.0.0.1` port and automatically opens your browser.
-
-### 3. Optional: Install `sweep` Globally
+To build the installer you also need [Inno Setup](https://jrsoftware.org/isdl.php) 6.3 or newer:
 
 ```powershell
-pip install -e .
+powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 ```
 
-Once installed, you can run `sweep`, `sweep scan`, `sweep clean`, or `sweep /commands` from any directory.
+The setup file is written to `dist\`. GitHub Actions builds one on every push, installs it into two different folders, runs a self-test, and uninstalls it again. The result is attached to the run as `CacheFlow-Setup`.
 
----
+### The interface
 
-## Short Commands Cheat-Sheet
-
-| Command | Purpose |
-| --- | --- |
-| `sweep` | Launch & auto-open the Local Web UI dashboard |
-| `sweep ui [--no-browser] [--port N]` | Start the Web UI with optional port / headless control |
-| `sweep scan [--age 24]` | Non-destructive dry-run scan of all safe targets |
-| `sweep clean [--age 24] [--tiers 1,3] [--elevated] [--yes]` | Preview and permanently delete selected temp/cache targets |
-| `sweep audit [--stale-days 30] [--roots dir1,dir2]` | Read-only report for `Downloads` & project build folders |
-| `sweep inventory [--sweep]` | View or run the user-saved data baseline sweep |
-| `sweep history` | Show per-run freed space log and lifetime total |
-| `sweep tidy [--folder PATH] [--here-only] [--apply] [--undo ID] [--runs]` | Find duplicates and sort a folder (Recycle Bin only, undoable) |
-| `sweep /commands` | Print all commands, flags, and examples (`commands`, `/?`) |
-
----
-
-## Developing the Web UI
-
-The dashboard is a React app in [`ui/`](ui/) built with components from the [`AadityaBudakoti/react`](https://github.com/AadityaBudakoti/react) library (`@lib/core` and `@lib/react`, vendored in `ui/vendor/lib`). The built files are committed to `web/static/`, so **using CacheFlow never needs Node**. Only changing the UI does (Node 20+):
+The UI is a React app in `ui/`, built with components from [AadityaBudakoti/react](https://github.com/AadityaBudakoti/react), which are copied into `ui/vendor/lib`. The built files are committed to `web/static/`, so you only need Node 20+ if you change the UI.
 
 ```powershell
 cd ui
 npm ci
-npm run build                     # type-checks, then writes web/static/{index.html,app.js,app.css}
-npx vite build --mode preview     # ui/dist-preview/index.html: one file with made-up data, no server needed
-npm run sync-lib -- ..\..\react    # refresh the vendored components from a local checkout of the library
+npm run build                    # type-check, then write web/static/
+npx vite build --mode preview    # ui/dist-preview/index.html: the whole app with made-up data, no backend
 ```
 
-## Running Tests
+### Tests
 
 ```powershell
-python -m unittest discover -s tests -v
+python -m unittest discover -s tests
 ```
-
----
-
-## Documentation
-
-- **[Comprehensive User Guide (`GUIDE.md`)](GUIDE.md)** — Full step-by-step usage, Web UI tabs, safety architecture, target catalog, security model, and FAQ.

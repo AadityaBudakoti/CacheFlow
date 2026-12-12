@@ -39,7 +39,7 @@ export function InventoryTab() {
             </p>
             <div className="cf-hero__actions">
               <Button size="lg" onClick={() => void s.startSweep()}>
-                Start sweep
+                Start inventory
               </Button>
             </div>
           </div>
@@ -67,7 +67,7 @@ export function InventoryTab() {
             }
             actions={
               <Button size="sm" variant="tinted" magnetic={false} disabled={running} onClick={() => void s.startSweep()}>
-                Sweep again
+                Count again
               </Button>
             }
           >
@@ -117,7 +117,7 @@ function SweepProgress() {
   return (
     <Section
       className="cf-sweep"
-      title="Sweeping your drives…"
+      title="Counting your files…"
       subtitle={st.current_root ? `Now in ${st.current_root}` : "Starting…"}
       actions={
         <Button size="sm" variant="plain" magnetic={false} onClick={() => void s.cancelSweep()}>
@@ -125,7 +125,7 @@ function SweepProgress() {
         </Button>
       }
     >
-      <Meter label="Inventory sweep progress" />
+      <Meter label="Inventory progress" />
       <p className="cf-sweep__counts">
         <strong>
           <AnimatedNumber value={st.files_scanned} format={formatCount} stiffness={260} />

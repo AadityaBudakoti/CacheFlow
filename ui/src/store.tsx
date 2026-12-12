@@ -316,11 +316,11 @@ export function StoreProvider({ api, children }: { api: Api; children: ReactNode
       if (res.sweep_status.status === "done") {
         toast({ kind: "success", title: "Inventory updated", description: `${res.sweep_status.files_scanned.toLocaleString()} of your files indexed.` });
       } else if (res.sweep_status.status === "error") {
-        toast({ kind: "error", title: "Inventory sweep failed", description: res.sweep_status.error ?? undefined });
+        toast({ kind: "error", title: "The inventory stopped", description: res.sweep_status.error ?? undefined });
       }
     } catch (e) {
       stopPolling();
-      toast({ kind: "error", title: "Lost track of the sweep", description: msg(e) });
+      toast({ kind: "error", title: "Lost track of the inventory", description: msg(e) });
     }
   }, [api, toast]);
 
@@ -343,7 +343,7 @@ export function StoreProvider({ api, children }: { api: Api; children: ReactNode
       stopPolling();
       pollTimer.current = window.setTimeout(poll, 400);
     } catch (e) {
-      toast({ kind: "error", title: "Couldn't start the sweep", description: msg(e) });
+      toast({ kind: "error", title: "Couldn't start the inventory", description: msg(e) });
     }
   }, [api, poll, toast]);
 

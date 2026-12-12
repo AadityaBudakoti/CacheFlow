@@ -163,7 +163,7 @@ export function OverviewTab() {
           {s.inventory.loading && !inv ? (
             <Skeleton lines={3} />
           ) : s.sweep?.status === "running" ? (
-            <p className="cf-muted">Sweep running: {formatCount(s.sweep.files_scanned)} files so far…</p>
+            <p className="cf-muted">Counting: {formatCount(s.sweep.files_scanned)} files so far…</p>
           ) : inv?.latest ? (
             <dl className="cf-mini-stats">
               <div>
@@ -185,9 +185,9 @@ export function OverviewTab() {
             </dl>
           ) : (
             <div className="cf-callout">
-              <p>Run a one-time sweep to get a baseline. Later sweeps show what grew.</p>
+              <p>Count your files once to get a baseline. Later counts show what grew.</p>
               <Button size="sm" magnetic={false} onClick={() => void s.startSweep()}>
-                Start first sweep
+                Start first inventory
               </Button>
             </div>
           )}

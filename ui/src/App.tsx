@@ -61,7 +61,7 @@ export function App() {
         <div className="cf-card lk-glass">
           <LogoMark size={44} />
           <h1>CacheFlow has stopped</h1>
-          <p>You can close this tab. Run <code>sweep</code> again any time.</p>
+          <p>You can close this window. Open CacheFlow from the Start menu any time.</p>
         </div>
       </main>
     );
@@ -164,7 +164,7 @@ export function App() {
         open={confirmStop}
         onOpenChange={setConfirmStop}
         title="Stop CacheFlow?"
-        description={s.sweep?.status === "running" ? "The inventory sweep in progress will be cancelled." : "This closes the local server. Run sweep again to come back."}
+        description={s.sweep?.status === "running" ? "The inventory still being counted will be cancelled." : "CacheFlow will close. Open it from the Start menu to come back."}
         width={420}
         footer={
           <>
