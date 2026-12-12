@@ -23,6 +23,12 @@ jobs:
           if (-not (Get-Command ISCC.exe -ErrorAction SilentlyContinue) -and -not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
             choco install innosetup --no-progress -y
           }
+      - name: Check the tag matches pyproject.toml
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart("v")
+          $toml = (Select-String -Path pyproject.toml -Pattern '^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          if ($tag -ne $toml) { throw "Tag v$tag doesn't match version $toml in pyproject.toml. Set the version there first, push, then tag." }
       - name: Build the setup .exe
         shell: pwsh
         env:

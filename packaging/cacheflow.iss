@@ -1,5 +1,5 @@
 ; Inno Setup script for CacheFlow's per-user setup .exe.
-; Built by packaging\build.ps1 after PyInstaller:  ISCC /DAppVersion=0.1.0 packaging\cacheflow.iss
+; Built by packaging\build.ps1 after PyInstaller:  ISCC /DAppVersion=0.1.1 packaging\cacheflow.iss
 ; By default installs for the current user only (no admin prompt) into
 ; %LOCALAPPDATA%\Programs\CacheFlow; any folder on any drive works, and "for all users"
 ; (Program Files, admin prompt) can be picked on the first page. Adds a Start menu shortcut and
@@ -7,7 +7,7 @@
 ; (history, Tidy journal) lives in %LOCALAPPDATA%\CacheFlow and is kept when uninstalling.
 
 #ifndef AppVersion
-  #define AppVersion "0.1.0"
+  #define AppVersion "0.1.1"
 #endif
 
 [Setup]
