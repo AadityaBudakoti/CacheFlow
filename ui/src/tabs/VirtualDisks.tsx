@@ -64,6 +64,11 @@ export function VirtualDisks() {
     [api, follow, refresh],
   );
 
+  // Keep showing the last disk while the dialog fades out, so it doesn't go blank mid-exit.
+  const lastOpen = useRef<VDisk | null>(null);
+  if (open) lastOpen.current = open;
+  const shown = open ?? lastOpen.current;
+
   const disks = state?.disks ?? [];
   return (
     <Section
@@ -105,12 +110,12 @@ export function VirtualDisks() {
           ))}
         </ul>
       )}
-      {/* The Dialog stays mounted and only its `open` flips: mounting one already open doesn't show it. */}
+      {/* Kept mounted with `open` switching, so it animates out when closed. */}
       <Dialog
         open={!!open && !!state}
         onOpenChange={(o) => !o && job?.status !== "running" && setOpen(null)}
-        title={open ? `Shrink ${open.name}` : ""}
-        description={open ? `${formatBytes(open.size)} on disk now. Compacting doesn't change your files inside the disk; it only packs the file.` : undefined}
+        title={shown ? `Shrink ${shown.name}` : ""}
+        description={shown ? `${formatBytes(shown.size)} on disk now. Compacting doesn't change your files inside the disk; it only packs the file.` : undefined}
         width={620}
         footer={
           <Button variant={job?.step === "compact" && job.status === "done" ? "filled" : "plain"} magnetic={false} disabled={job?.status === "running"} onClick={() => setOpen(null)} data-autofocus>
@@ -118,13 +123,13 @@ export function VirtualDisks() {
           </Button>
         }
       >
-        {open && state && (
+        {shown && state && (
           <ShrinkSteps
-            key={open.id}
-            disk={disks.find((x) => x.id === open.id) ?? open}
+            key={shown.id}
+            disk={disks.find((x) => x.id === shown.id) ?? shown}
             state={state}
-            job={job && job.disk_id === open.id ? job : null}
-            onRun={(step) => void run(open, step)}
+            job={job && job.disk_id === shown.id ? job : null}
+            onRun={(step) => void run(shown, step)}
             onRecheck={() => void refresh()}
           />
         )}
