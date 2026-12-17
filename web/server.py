@@ -27,6 +27,7 @@ from core.scanner import scan_targets
 from core.storage import SweepStorage
 from core.win_shell import is_pid_alive, reveal_in_explorer
 from tidy.executor import DecisionError
+from core import desktop_shortcut
 from tidy.folders import pick_folder_dialog
 from tidy.jobs import Busy, TidyService, tidy_bin_warning
 
@@ -296,6 +297,9 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
             if path == "/api/space/roots":
                 self._send_json(HTTPStatus.OK, {"roots": space_roots()})
                 return
+            if path == "/api/shortcut":
+                self._send_json(HTTPStatus.OK, desktop_shortcut.status(desktop_shortcut.installed_exe(), desktop_shortcut.desktop_dir()))
+                return
             if path == "/api/tidy/state":
                 self._send_json(HTTPStatus.OK, ctx.tidy.state())
                 return
@@ -470,6 +474,14 @@ def _build_handler(ctx: CacheFlowAppContext) -> type[BaseHTTPRequestHandler]:
                 self._send_json(HTTPStatus.OK, {"ok": True})
                 return
 
+            if path == "/api/shortcut/desktop":
+                try:
+                    st = desktop_shortcut.create(desktop_shortcut.installed_exe(), desktop_shortcut.desktop_dir())
+                except desktop_shortcut.ShortcutError as exc:
+                    self._send_json(HTTPStatus.CONFLICT, {"error": str(exc)})
+                    return
+                self._send_json(HTTPStatus.OK, st)
+                return
             if path.startswith("/api/tidy/"):
                 self._tidy_post(path, body)
                 return
