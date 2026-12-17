@@ -1,4 +1,4 @@
-import type { AuditReport, CacheJob, CleanReport, History, Inventory, ScanReport, SpaceJob, SpaceResult, SpaceRoot, SweepStatus, VDiskJob, VDiskState, VDiskStep } from "./types";
+import type { AuditReport, CacheJob, CleanReport, History, Inventory, ScanReport, ShortcutStatus, SpaceJob, SpaceResult, SpaceRoot, SweepStatus, VDiskJob, VDiskState, VDiskStep } from "./types";
 import type { Decisions, TidyJob, TidyMode, TidyRunDetail, TidyState } from "./tidy/types";
 
 const TOKEN =
@@ -29,6 +29,10 @@ export interface Api {
   startSweep(): Promise<{ started: boolean; message: string; sweep_status: SweepStatus }>;
   cancelSweep(): Promise<void>;
   shutdown(): Promise<void>;
+
+  /** Desktop shortcut for people who unticked it during setup. */
+  shortcutStatus(): Promise<ShortcutStatus>;
+  addDesktopShortcut(): Promise<ShortcutStatus>;
 
   /** Space map: places to map, a background walk, its result, and dropping a recycled folder from it. */
   spaceRoots(): Promise<{ roots: SpaceRoot[] }>;
@@ -66,7 +70,7 @@ async function request<T>(url: string, init: RequestInit = {}): Promise<T> {
   try {
     resp = await fetch(url, { ...init, headers });
   } catch {
-    throw new ApiError("Can't reach CacheFlow. The server may have stopped; run sweep again.", 0);
+    throw new ApiError("Can't reach CacheFlow. It may have stopped; open it again from the Start menu.", 0);
   }
   let data: unknown = null;
   try {
@@ -117,6 +121,8 @@ export const httpApi: Api = {
   cancelSweep: async () => {
     await post("/api/sweep/cancel");
   },
+  shortcutStatus: () => request("/api/shortcut"),
+  addDesktopShortcut: () => post("/api/shortcut/desktop"),
   shutdown: async () => {
     await post("/api/shutdown");
   },

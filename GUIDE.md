@@ -25,10 +25,17 @@ Download `CacheFlow-Setup-<version>.exe` from the [latest release](https://githu
 - By default it installs for your account only, into `%LOCALAPPDATA%\Programs\CacheFlow`, without asking for admin rights.
 - You can pick any other folder on any drive. Choosing *for all users* installs into Program Files and asks for admin rights once.
 - It adds **CacheFlow** and **Uninstall CacheFlow** to the Start menu. An **Uninstall CacheFlow** shortcut is also placed in the install folder.
+- **Create a desktop shortcut** is ticked by default. If you untick it, you can add one later with **Add to desktop** at the top of the CacheFlow window. That button disappears once the shortcut is there, and comes back if you delete the shortcut.
 
 The installer isn't code-signed yet, so SmartScreen may show "Windows protected your PC". Click **More info**, then **Run anyway**.
 
-To uninstall, use either **Uninstall CacheFlow** shortcut, or Settings > Apps > Installed apps. Windows asks once to confirm and closes CacheFlow if it's running. Your history, Tidy journal and settings stay in `%LOCALAPPDATA%\CacheFlow`; delete that folder if you want them gone too.
+To uninstall, use either **Uninstall CacheFlow** shortcut, or Settings > Apps > Installed apps. Windows asks once to confirm and closes CacheFlow if it's running. The desktop shortcut is removed too, whether setup or the **Add to desktop** button made it.
+
+At the end you're asked **Also delete CacheFlow's data?** This is your cleaning history, Tidy's undo history and the window's settings in `%LOCALAPPDATA%\CacheFlow`.
+- **No** (the default) keeps it, so a reinstall picks up where you left off.
+- **Yes** deletes it. Files Tidy moved stay where they are, but those moves can't be undone any more.
+
+A silent uninstall (`/VERYSILENT`) keeps the data unless you add `/DELETEDATA`.
 
 Installing a newer version over an older one keeps everything.
 

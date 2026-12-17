@@ -5,6 +5,8 @@ import { mockSpace } from "./mockSpace";
 import { mockVDisk } from "./mockVDisk";
 import type { CacheJob, JobProgress, TargetCleanResult, AuditReport, CleanReport, History, HistoryRun, Inventory, ScanReport, SweepStatus, TargetScan } from "../types";
 
+const mockShortcut = { supported: true, exists: false, path: "C:\\Users\\You\\Desktop\\CacheFlow.lnk" };
+
 const MB = 1024 ** 2;
 const GB = 1024 ** 3;
 const U = "C:\\Users\\you";
@@ -393,6 +395,15 @@ export const mockApi: Api = {
   },
   async cancelSweep() {
     sweep = { ...sweep, status: "cancelled" };
+  },
+  async shortcutStatus() {
+    await wait(120);
+    return { ...mockShortcut };
+  },
+  async addDesktopShortcut() {
+    await wait(500);
+    mockShortcut.exists = true;
+    return { ...mockShortcut };
   },
   async shutdown() {
     await wait(200);

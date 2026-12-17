@@ -12,7 +12,9 @@ The installer isn't code-signed yet. The first time you run it, Windows SmartScr
 
 CacheFlow opens in its own window. It needs Microsoft Edge WebView2, which comes with Windows 11 and almost every Windows 10 PC; if it's missing, CacheFlow opens in your browser instead.
 
-To uninstall, click **Uninstall CacheFlow** in the Start menu or in the folder you installed to. You can also use Settings > Apps > Installed apps. Your history is kept in `%LOCALAPPDATA%\CacheFlow` in case you reinstall.
+Setup can put a shortcut on your desktop. If you skip it, **Add to desktop** at the top of the window adds one later.
+
+To uninstall, click **Uninstall CacheFlow** in the Start menu or in the folder you installed to. You can also use Settings > Apps > Installed apps. You'll be asked whether to keep your history (`%LOCALAPPDATA%\CacheFlow`) in case you reinstall.
 
 ## What it does
 
@@ -72,7 +74,7 @@ To build the installer you also need [Inno Setup](https://jrsoftware.org/isdl.ph
 powershell -ExecutionPolicy Bypass -File packaging\build.ps1
 ```
 
-The setup file is written to `dist\`. GitHub Actions builds one on every push, installs it into two different folders, runs a self-test, and uninstalls it again.
+The setup file is written to `dist\`. GitHub Actions builds one on every push, installs it into two different folders (once with the desktop shortcut, once adding it afterwards), runs a self-test, and uninstalls it again (once keeping the data, once deleting it).
 
 To publish a release, set the version in `pyproject.toml`, then push a tag with the same number:
 

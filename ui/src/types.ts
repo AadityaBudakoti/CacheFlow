@@ -285,3 +285,10 @@ export interface VDiskState {
   running_distros: string[];
   job: VDiskJob | null;
 }
+
+/** "Add shortcut to desktop": offered only in the installed app, while there's no shortcut yet. */
+export interface ShortcutStatus {
+  supported: boolean;
+  exists: boolean;
+  path: string | null;
+}

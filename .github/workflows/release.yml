@@ -48,7 +48,7 @@ jobs:
 
           The installer isn't code-signed yet, so Windows SmartScreen may say "Windows protected your PC". Click **More info**, then **Run anyway**.
 
-          To uninstall, use **Uninstall CacheFlow** in the Start menu or in the install folder. Your history is kept.
+          To uninstall, use **Uninstall CacheFlow** in the Start menu or in the install folder. You'll be asked whether to keep your history.
           "@ | Set-Content -Encoding utf8 notes.md
           # A release made on GitHub's website creates the tag first; then just add the installer to it.
           gh release view "${{ github.ref_name }}" *> $null

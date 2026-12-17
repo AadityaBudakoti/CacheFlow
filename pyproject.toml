@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "cacheflow"
-version = "0.1.1"
+version = "0.1.2"
 description = "100% offline Windows storage cleaner, read-only explorer, and user-data baseline utility"
 requires-python = ">=3.11"
 

@@ -38,6 +38,9 @@ export function LogoMark({ size = 30 }: { size?: number }) {
 export const IconRefresh = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}><path d="M16 10a6 6 0 1 1-1.8-4.3" /><path d="M16 3.5v3.2h-3.2" /></svg>
 );
+export const IconDesktop = ({ size, ...p }: P) => (
+  <svg {...base(size)} {...p}><rect x="3" y="3.5" width="14" height="9.5" rx="1.6" /><path d="M7.5 16.5h5" /><path d="M10 13v3.5" /></svg>
+);
 export const IconPower = ({ size, ...p }: P) => (
   <svg {...base(size)} {...p}><path d="M10 3v6.5" /><path d="M6.2 5.6a6 6 0 1 0 7.6 0" /></svg>
 );

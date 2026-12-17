@@ -27,7 +27,7 @@ void pickApi().then((api) => {
             <StoreProvider api={api}>
               <TidyProvider api={api}>
                 <SpaceProvider api={api}>
-                  <App />
+                  <App api={api} />
                 </SpaceProvider>
               </TidyProvider>
             </StoreProvider>

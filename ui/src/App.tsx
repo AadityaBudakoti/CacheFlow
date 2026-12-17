@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Button, Dialog, SegmentedControl, Tab, TabList, TabPanel, Tabs, Tooltip } from "@lib/react";
+import { Button, Dialog, SegmentedControl, Tab, TabList, TabPanel, Tabs, Tooltip, useToast } from "@lib/react";
 import { useStore, type TabId } from "./store";
 import { formatBytes } from "./format";
 import { OverviewTab } from "./tabs/Overview";
@@ -9,7 +9,9 @@ import { ExplorerTab } from "./tabs/Explorer";
 import { SpaceMapTab } from "./tabs/SpaceMap";
 import { InventoryTab } from "./tabs/Inventory";
 import { HistoryTab } from "./tabs/History";
-import { IconAuto, IconMoon, IconPower, IconRefresh, IconShield, IconSun, LogoMark } from "./components/icons";
+import { IconAuto, IconDesktop, IconMoon, IconPower, IconRefresh, IconShield, IconSun, LogoMark } from "./components/icons";
+import type { Api } from "./api";
+import type { ShortcutStatus } from "./types";
 
 type Theme = "auto" | "light" | "dark";
 const THEME_KEY = "cacheflow.theme";
@@ -21,6 +23,43 @@ function readTheme(): Theme {
   } catch {
     return "auto";
   }
+}
+
+/** "Add to desktop" for anyone who unticked the desktop shortcut in setup. Shown only in the
+ *  installed app, and only while there's no CacheFlow shortcut on the desktop. */
+function DesktopShortcutButton({ api }: { api: Api }) {
+  const { toast } = useToast();
+  const [status, setStatus] = useState<ShortcutStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    let live = true;
+    api.shortcutStatus().then(
+      (st) => live && setStatus(st),
+      () => live && setStatus(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [api]);
+  if (!status?.supported || status.exists) return null;
+  const add = async () => {
+    setBusy(true);
+    try {
+      setStatus(await api.addDesktopShortcut());
+      toast({ kind: "success", title: "Shortcut added", description: "CacheFlow is on your desktop now." });
+    } catch (e) {
+      toast({ kind: "error", title: "Couldn't add the shortcut", description: e instanceof Error ? e.message : String(e) });
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Tooltip label="Put a CacheFlow shortcut on your desktop">
+      <Button variant="tinted" tone="gray" size="sm" loading={busy} loadingLabel="Adding" leadingIcon={<IconDesktop size={16} />} onClick={add}>
+        Add to desktop
+      </Button>
+    </Tooltip>
+  );
 }
 
 function useTheme(): [Theme, (t: Theme) => void] {
@@ -48,7 +87,7 @@ const TABS: { id: TabId; label: string }[] = [
   { id: "history", label: "History" },
 ];
 
-export function App() {
+export function App({ api }: { api: Api }) {
   const s = useStore();
   const [theme, setTheme] = useTheme();
   const [confirmStop, setConfirmStop] = useState(false);
@@ -102,6 +141,7 @@ export function App() {
         </div>
 
         <div className="cf-header__actions">
+          <DesktopShortcutButton api={api} />
           <SegmentedControl<Theme>
             aria-label="Appearance"
             size="sm"
